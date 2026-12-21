@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/hamedtanha/solowolf/internal/adapters/host"
+	"github.com/hamedtanha/solowolf/internal/adapters/miner"
 	"github.com/hamedtanha/solowolf/internal/adapters/systemd"
 	"github.com/hamedtanha/solowolf/internal/connection"
 	"github.com/hamedtanha/solowolf/internal/service"
@@ -52,14 +53,18 @@ func currentStatus(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "service unavailable or alias, specify the loaded unit ID")
 		return 1
 	}
-	if err := renderRuntime(out, snap); err != nil {
+	var work telemetry.WorkEvidence
+	if snap.Runtime() == service.Running {
+		work = miner.JournalRate(snap.ID, snap.InvocationID)
+	}
+	if err := renderRuntime(out, snap, work); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
 	return 0
 }
 
-func renderRuntime(out io.Writer, snap systemd.Snapshot) error {
+func renderRuntime(out io.Writer, snap systemd.Snapshot, work telemetry.WorkEvidence) error {
 	state, process := "unknown", connection.Unknown
 	switch snap.Runtime() {
 	case service.Running:
@@ -70,7 +75,14 @@ func renderRuntime(out io.Writer, snap systemd.Snapshot) error {
 		state, process = "failed", connection.Failed
 	}
 	stages := connection.Stages{Process: process}
-	if err := status.Render(out, time.Now(), stages, telemetry.WorkEvidence{}, nil); err != nil {
+	now := time.Now()
+	rate := "unknown"
+	if state == "running" && !work.RateAt.IsZero() && !work.RateAt.After(now) && now.Sub(work.RateAt) <= telemetry.FreshnessLimit {
+		rate = fmt.Sprintf("%.6g MH/s", work.RateHPS/1e6)
+	} else {
+		work = telemetry.WorkEvidence{}
+	}
+	if err := status.Render(out, now, stages, work, nil); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(out, "Service: %s\n", state); err != nil {
@@ -83,6 +95,6 @@ func renderRuntime(out io.Writer, snap systemd.Snapshot) error {
 		}
 		name = name[74:]
 	}
-	_, err := fmt.Fprintf(out, "Unit: %s\nPool: unknown\nRoute: unknown\nProfile match: unknown\nHashrate: unknown\nJob age: unknown\nLast reply: unknown\n", name)
+	_, err := fmt.Fprintf(out, "Unit: %s\nPool: unknown\nRoute: unknown\nProfile match: unknown\nHashrate: %s\nJob age: unknown\nLast reply: unknown\n", name, rate)
 	return err
 }

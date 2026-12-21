@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hamedtanha/solowolf/internal/adapters/systemd"
+	"github.com/hamedtanha/solowolf/internal/telemetry"
 )
 
 func TestRuntimeStatus(t *testing.T) {
@@ -22,7 +24,7 @@ func TestRuntimeStatus(t *testing.T) {
 	} {
 		var out bytes.Buffer
 		s := systemd.Snapshot{ID: "test.service", LoadState: "loaded", ActiveState: tc.active, SubState: tc.sub, MainPID: tc.pid}
-		if err := renderRuntime(&out, s); err != nil {
+		if err := renderRuntime(&out, s, telemetry.WorkEvidence{}); err != nil {
 			t.Fatal(err)
 		}
 		for _, want := range []string{"Service: " + tc.state, "Health: " + tc.health, "Resolved: unknown", "Hashrate: unknown"} {
@@ -43,6 +45,20 @@ func TestStatusUsage(t *testing.T) {
 		var out, stderr bytes.Buffer
 		if run(args, &out, &stderr) != 2 || out.Len() != 0 {
 			t.Fatal(args)
+		}
+	}
+}
+
+func TestLocalRateWithoutJob(t *testing.T) {
+	s := systemd.Snapshot{ID: "test.service", LoadState: "loaded", ActiveState: "active", SubState: "running", MainPID: 42}
+	var out bytes.Buffer
+	work := telemetry.WorkEvidence{RateAt: time.Now(), RateHPS: 13010000}
+	if err := renderRuntime(&out, s, work); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Hashrate: 13.01 MH/s", "Work: unknown", "Health: unknown"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatal(out.String())
 		}
 	}
 }
