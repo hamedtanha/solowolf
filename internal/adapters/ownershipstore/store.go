@@ -122,6 +122,15 @@ func Save(path string, record service.OwnershipRecord) error {
 }
 
 func createRecord(path string, record service.OwnershipRecord) error {
+	return writeRecord(path, record, os.Link)
+}
+
+// writeRecord prepares and syncs a temporary record before publication.
+func writeRecord(
+	path string,
+	record service.OwnershipRecord,
+	publish func(string, string) error,
+) error {
 	dir := filepath.Dir(path)
 
 	if err := checkDir(dir); err != nil {
@@ -161,7 +170,7 @@ func createRecord(path string, record service.OwnershipRecord) error {
 		return err
 	}
 
-	if err := os.Link(f.Name(), path); err != nil {
+	if err := publish(f.Name(), path); err != nil {
 		return err
 	}
 
