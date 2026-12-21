@@ -27,7 +27,7 @@ func TestStatus(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			if err := Render(&out, tc.now, tc.stages, work, telemetry.Counts{}); err != nil {
+			if err := Render(&out, tc.now, tc.stages, work, &telemetry.Counts{}); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(out.String(), tc.want) || !strings.Contains(out.String(), "Acceptance: unknown") {

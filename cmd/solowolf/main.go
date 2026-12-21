@@ -13,6 +13,10 @@ func main() {
 }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) > 0 && args[0] == "status" {
+		return currentStatus(args[1:], out, errOut)
+	}
+
 	if len(args) == 2 && args[0] == "adopt" {
 		return adoptCurrent(args[1], os.Stdin, out, errOut)
 	}
@@ -22,7 +26,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 
 	if len(args) != 2 || args[0] != "replay-status" {
-		fmt.Fprintln(errOut, "usage: solowolf inspect | adopt <unit.service> | replay-status <offline-snapshot>")
+		fmt.Fprintln(errOut, "usage: solowolf inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
 	if _, err := os.Stat(args[1]); err != nil {
