@@ -1,4 +1,4 @@
-# SoloWolf 2.0 architecture
+# SoloWolf architecture
 
 **Draft 0.1 · 21 December 2026 · Design review**
 
