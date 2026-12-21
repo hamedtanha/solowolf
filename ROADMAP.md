@@ -1,8 +1,8 @@
-# SoloWolf 2.0 roadmap
+# SoloWolf roadmap
 
 [Requirements](docs/PRD.md) · [Architecture](docs/architecture.md) · [Development guide](CONTRIBUTING.md) · [Live progress](https://github.com/hamedtanha/solowolf/milestones)
 
-The milestones describe completion criteria. GitHub Issues track status. Numbers identify work, not execution order. Dates remain open until the first offline replay gives us a basis for estimating effort.
+Only v0.1.0 is the active target; later stages are provisional. Linked GitHub milestones may retain their legacy names until renamed. The milestones describe completion criteria. GitHub Issues track status. Numbers identify work, not execution order. Dates remain open until the first offline replay gives us a basis for estimating effort.
 
 ## First working slice
 
@@ -10,7 +10,7 @@ Start with [SW-09](https://github.com/hamedtanha/solowolf/issues/9). Replay the 
 
 Next, combine SW-06 and SW-08 with SW-03 to show one plain-text view. Advance the clock across the freshness threshold. Historical counts must stay intact. Keep this first test offline, unprivileged and independent of real services. Finish platform inspection and route tests before closing alpha.
 
-## [v2.0.0-alpha.1](https://github.com/hamedtanha/solowolf/milestone/1)
+## [v0.1.0](https://github.com/hamedtanha/solowolf/milestone/1)
 
 Demonstrate reproducible read-only status and correct attribution on a constrained VM.
 
@@ -22,7 +22,7 @@ Demonstrate reproducible read-only status and correct attribution on a constrain
 - [SW-08 · Detect stale work independently of share frequency](https://github.com/hamedtanha/solowolf/issues/8)
 - [SW-09 · Replay journal events without double counting shares or solves](https://github.com/hamedtanha/solowolf/issues/9)
 
-## [v2.0.0-beta.1](https://github.com/hamedtanha/solowolf/milestone/2)
+## [Later development (provisional)](https://github.com/hamedtanha/solowolf/milestone/2)
 
 Carry alpha evidence forward. Verify local changes, retained history and private read-only access. Test failed transitions and restart recovery.
 
@@ -33,7 +33,7 @@ Carry alpha evidence forward. Verify local changes, retained history and private
 - [SW-12 · Restrict Telegram views to authorized private requests](https://github.com/hamedtanha/solowolf/issues/12)
 - [SW-13 · Recover pending alerts and flag uncertain delivery](https://github.com/hamedtanha/solowolf/issues/13)
 
-## [v2.0.0-rc.1](https://github.com/hamedtanha/solowolf/milestone/3)
+## [Release candidate (provisional)](https://github.com/hamedtanha/solowolf/milestone/3)
 
 Run installation and recovery tests on disposable machines. Close QA-01 only after reviewing all fifteen P0 results for the same candidate.
 
@@ -41,7 +41,7 @@ Run installation and recovery tests on disposable machines. Close QA-01 only aft
 - [SW-15 · Test restore and removal with retained data](https://github.com/hamedtanha/solowolf/issues/15)
 - [QA-01 · Run the full P0 platform matrix](https://github.com/hamedtanha/solowolf/issues/16)
 
-## [v2.0.0](https://github.com/hamedtanha/solowolf/milestone/4)
+## [v1.0.0 (provisional)](https://github.com/hamedtanha/solowolf/milestone/4)
 
 Record the owner decision after QA-01. Closing this milestone does not create a tag, publish a release or change repository visibility.
 
