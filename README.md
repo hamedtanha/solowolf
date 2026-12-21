@@ -8,7 +8,7 @@ SoloWolf is a planned Go console for people running Bitcoin solo miners on small
 - Which pool, network route and receiving profile is it actually using?
 - What has the pool acknowledged since the last change?
 
-**Design stage · 21 December 2026 · Target v2.0.0**
+**Design stage · 21 December 2026 · First target v0.1.0**
 
 This repository contains planning documents only. There is no release or installer yet.
 
