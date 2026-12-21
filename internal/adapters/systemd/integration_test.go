@@ -4,6 +4,8 @@ import (
 	"os"
 	"runtime"
 	"testing"
+
+	"github.com/hamedtanha/solowolf/internal/service"
 )
 
 func TestInspectLinuxService(t *testing.T) {
@@ -31,6 +33,14 @@ func TestInspectLinuxService(t *testing.T) {
 
 	if before.LoadState != "loaded" {
 		t.Fatal("expected loaded service")
+	}
+
+	if before.Runtime() != service.Running {
+		t.Fatal("expected running service")
+	}
+
+	if before.Runtime() != after.Runtime() {
+		t.Fatal("runtime changed between inspections")
 	}
 
 	if before != after {
