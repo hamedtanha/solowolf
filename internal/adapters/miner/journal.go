@@ -6,15 +6,17 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os/exec"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/hamedtanha/solowolf/internal/service"
 	"github.com/hamedtanha/solowolf/internal/telemetry"
 )
 
-// JournalRate reads local samples only. No sample establishes job or pool health.
-func JournalRate(unit, invocation string) telemetry.WorkEvidence {
+// JournalWork scopes job and local rate evidence to one service invocation.
+func JournalWork(unit, invocation string) telemetry.WorkEvidence {
 	id, err := hex.DecodeString(invocation)
 	if !service.ValidUnitID(unit) || err != nil || len(id) != 16 || invocation == "00000000000000000000000000000000" {
 		return telemetry.WorkEvidence{}
@@ -27,31 +29,60 @@ func JournalRate(unit, invocation string) telemetry.WorkEvidence {
 	if err != nil {
 		return telemetry.WorkEvidence{}
 	}
-	return latestRate(raw, unit, invocation, time.Now())
+	return latestWork(raw, unit, invocation, time.Now())
 }
 
-func latestRate(raw []byte, unit, invocation string, now time.Time) telemetry.WorkEvidence {
+func latestWork(raw []byte, unit, invocation string, now time.Time) telemetry.WorkEvidence {
 	lines := bytes.Split(raw, []byte("\n"))
-	for i := len(lines) - 1; i >= 0; i-- {
+	var work telemetry.WorkEvidence
+	for _, line := range lines {
 		var row struct {
 			Message string `json:"MESSAGE"`
 			Unit    string `json:"_SYSTEMD_UNIT"`
 			Run     string `json:"_SYSTEMD_INVOCATION_ID"`
 			Micros  string `json:"__REALTIME_TIMESTAMP"`
 		}
-		if json.Unmarshal(lines[i], &row) != nil || row.Unit != unit || row.Run != invocation {
-			continue
-		}
-		hps, ok := ParseHashrate(row.Message)
-		if !ok {
+		if json.Unmarshal(line, &row) != nil || row.Unit != unit || row.Run != invocation {
 			continue
 		}
 		us, err := strconv.ParseInt(row.Micros, 10, 64)
 		at := time.UnixMicro(us)
-		if err != nil || us <= 0 || at.After(now) || now.Sub(at) > telemetry.FreshnessLimit {
-			break
+		if err != nil || us <= 0 || at.After(now) {
+			continue
 		}
-		return telemetry.WorkEvidence{RateAt: at, RateHPS: hps}
+		for _, message := range strings.Split(row.Message, "\n") {
+			work = applyMessage(work, message, at)
+		}
 	}
-	return telemetry.WorkEvidence{}
+	if work.JobAt.IsZero() && now.Sub(work.RateAt) > telemetry.FreshnessLimit {
+		return telemetry.WorkEvidence{}
+	}
+	work.SnapshotAt = now
+	return work
+}
+
+var (
+	logTime = regexp.MustCompile(`^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]\s+`)
+	jobLine = regexp.MustCompile(`^(New Stratum Diff [^,]+, Block \d+, Tx \d+|New (Work: Block|Block) \d+, Tx \d+, Netdiff [^,]+), Job \S+$`)
+	ttfLine = regexp.MustCompile(`^TTF @ ([0-9]+(?:\.[0-9]+)?) ([kMGT]?)h/s: Block \S+, Share \S+$`)
+	reset   = regexp.MustCompile(`^(Stratum (connect |connection (reset|failed|timeout|established)|authentication failed)|stratum_recv_line (failed|timed out)|\.\.\.retry after |workio thread dead)`)
+)
+
+func applyMessage(w telemetry.WorkEvidence, message string, at time.Time) telemetry.WorkEvidence {
+	msg := logTime.ReplaceAllString(strings.TrimSpace(message), "")
+	switch {
+	case reset.MatchString(msg):
+		return telemetry.WorkEvidence{}
+	case jobLine.MatchString(msg):
+		w.JobAt = at
+	default:
+		if m := ttfLine.FindStringSubmatch(msg); m != nil {
+			// Only the leading local rate, never network rate or estimated times.
+			msg = "Total: " + m[1] + " " + m[2] + "H/s"
+		}
+		if hps, ok := ParseHashrate(msg); ok {
+			w.RateAt, w.RateHPS = at, hps
+		}
+	}
+	return w
 }

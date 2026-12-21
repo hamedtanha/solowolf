@@ -62,3 +62,18 @@ func TestLocalRateWithoutJob(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentJobAndRate(t *testing.T) {
+	now := time.Now()
+	s := systemd.Snapshot{ID: "test.service", LoadState: "loaded", ActiveState: "active", SubState: "running", MainPID: 42}
+	w := telemetry.WorkEvidence{SnapshotAt: now, JobAt: now, RateAt: now, RateHPS: 19e6}
+	var out bytes.Buffer
+	if err := renderRuntime(&out, s, w); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Health: healthy", "Work: fresh", "Hashrate: 19 MH/s", "Acceptance: unknown"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatal(out.String())
+		}
+	}
+}

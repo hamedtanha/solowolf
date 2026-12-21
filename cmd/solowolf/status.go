@@ -55,7 +55,7 @@ func currentStatus(args []string, out, errOut io.Writer) int {
 	}
 	var work telemetry.WorkEvidence
 	if snap.Runtime() == service.Running {
-		work = miner.JournalRate(snap.ID, snap.InvocationID)
+		work = miner.JournalWork(snap.ID, snap.InvocationID)
 	}
 	if err := renderRuntime(out, snap, work); err != nil {
 		fmt.Fprintln(errOut, err)
@@ -76,11 +76,18 @@ func renderRuntime(out io.Writer, snap systemd.Snapshot, work telemetry.WorkEvid
 	}
 	stages := connection.Stages{Process: process}
 	now := time.Now()
-	rate := "unknown"
-	if state == "running" && !work.RateAt.IsZero() && !work.RateAt.After(now) && now.Sub(work.RateAt) <= telemetry.FreshnessLimit {
-		rate = fmt.Sprintf("%.6g MH/s", work.RateHPS/1e6)
-	} else {
+	rate, jobAge := "unknown", "unknown"
+	if state != "running" {
 		work = telemetry.WorkEvidence{}
+	}
+	if !work.JobAt.IsZero() && !work.JobAt.After(now) {
+		jobAge = now.Sub(work.JobAt).Truncate(time.Second).String()
+		if now.Sub(work.JobAt) <= telemetry.FreshnessLimit {
+			stages.Upstream, stages.Session = connection.OK, connection.OK
+		}
+	}
+	if !work.RateAt.IsZero() && !work.RateAt.After(now) && now.Sub(work.RateAt) <= telemetry.FreshnessLimit {
+		rate = fmt.Sprintf("%.6g MH/s", work.RateHPS/1e6)
 	}
 	if err := status.Render(out, now, stages, work, nil); err != nil {
 		return err
@@ -95,6 +102,6 @@ func renderRuntime(out io.Writer, snap systemd.Snapshot, work telemetry.WorkEvid
 		}
 		name = name[74:]
 	}
-	_, err := fmt.Fprintf(out, "Unit: %s\nPool: unknown\nRoute: unknown\nProfile match: unknown\nHashrate: %s\nJob age: unknown\nLast reply: unknown\n", name, rate)
+	_, err := fmt.Fprintf(out, "Unit: %s\nPool: unknown\nRoute: unknown\nProfile match: unknown\nHashrate: %s\nJob age: %s\nLast reply: unknown\n", name, rate, jobAge)
 	return err
 }
