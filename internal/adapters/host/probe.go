@@ -83,14 +83,41 @@ func (r CPUReport) EffectiveCPUs() (float64, bool) {
 	return n, n > 0
 }
 
-func ProbeCurrentCPU(quotaPath string) CPUReport {
-	return ProbeCPU(
-		domain.CurrentPlatform(),
+// ProbeCurrentCPU inspects the current execution environment.
+func ProbeCurrentCPU() CPUReport {
+	platform := domain.CurrentPlatform()
+
+	r := ProbeCPU(
+		platform,
 		runtime.NumCPU(),
 		CPUPaths{
 			Status:  "/proc/self/status",
 			CPUInfo: "/proc/cpuinfo",
-			Quota:   quotaPath,
 		},
 	)
+
+	if ok, _ := platform.Compatibility(); !ok {
+		return r
+	}
+
+	quota, err := DiscoverCPUQuota(
+		"/proc/self/cgroup",
+		"/proc/self/mountinfo",
+	)
+	if err != nil {
+		return r
+	}
+
+	r.Capacity.QuotaCPUs = quota
+	r.QuotaKnown = true
+
+	warnings := make([]string, 0, len(r.Warnings))
+	for _, warning := range r.Warnings {
+		if warning != "CPU quota unavailable" {
+			warnings = append(warnings, warning)
+		}
+	}
+	r.Warnings = warnings
+
+	return r
 }
