@@ -15,6 +15,7 @@ This repository contains planning documents only. There is no release or install
 ## Project notes
 
 - [Product requirements and acceptance tests](docs/PRD.md)
+- [Architecture and module boundaries](docs/architecture.md)
 - [Decisions and proposed milestones](docs/design.md)
 - [GitHub research and regression tests](docs/research.md)
 
