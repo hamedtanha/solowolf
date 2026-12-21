@@ -14,6 +14,7 @@ This repository contains planning documents only. There is no release or install
 
 ## Project notes
 
+- [Roadmap and tracking issues](ROADMAP.md)
 - [Product requirements and acceptance tests](docs/PRD.md)
 - [Architecture and module boundaries](docs/architecture.md)
 - [Package layout, contracts and data model](docs/blueprint.md)
