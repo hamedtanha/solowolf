@@ -1,4 +1,4 @@
-# SoloWolf 2.0 product requirements
+# SoloWolf product requirements
 
 **Draft 0.1 · 21 December 2026 · Private review**
 
