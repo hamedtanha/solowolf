@@ -6,6 +6,10 @@
 
 The design goal is a modular Go application with balanced responsibilities and consistent boundaries. The six proposed domain packages are a starting point. Change the boundaries when tests and change history justify it. No implementation or deployment is implied.
 
+## Network baseline
+
+Secure by default. Direct by default. Simple by default. Assume a reliable, secure, standards-compliant network and direct pool connectivity without extra network configuration. Proxy and alternative routes are explicit opt-in capabilities, not prerequisites. Tunnel management is outside the core. Never silently downgrade an explicitly required route or transport security. Keep the product independent of geography, provider and personal infrastructure.
+
 ## 1. Module map
 
 Each row names one business decision, its inputs, its result and a test that can run without Linux, Telegram or a real miner. The last column identifies the primary PRD coverage. Several requirements span boundaries.
