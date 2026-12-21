@@ -12,13 +12,15 @@ import (
 )
 
 type Snapshot struct {
-	ID            string
-	LoadState     string
-	ActiveState   string
-	SubState      string
-	MainPID       uint64
-	UnitFileState string
-	FragmentPath  string
+	ID               string
+	LoadState        string
+	ActiveState      string
+	SubState         string
+	MainPID          uint64
+	UnitFileState    string
+	FragmentPath     string
+	DropInPaths      string
+	NeedDaemonReload string
 }
 
 func ParseSnapshot(raw string) (Snapshot, error) {
@@ -42,6 +44,7 @@ func ParseSnapshot(raw string) (Snapshot, error) {
 	for _, key := range []string{
 		"Id", "LoadState", "ActiveState", "SubState",
 		"MainPID", "UnitFileState", "FragmentPath",
+		"DropInPaths", "NeedDaemonReload",
 	} {
 		if _, ok := values[key]; !ok {
 			return Snapshot{}, fmt.Errorf(
@@ -63,13 +66,15 @@ func ParseSnapshot(raw string) (Snapshot, error) {
 	}
 
 	return Snapshot{
-		ID:            values["Id"],
-		LoadState:     values["LoadState"],
-		ActiveState:   values["ActiveState"],
-		SubState:      values["SubState"],
-		MainPID:       pid,
-		UnitFileState: values["UnitFileState"],
-		FragmentPath:  values["FragmentPath"],
+		ID:               values["Id"],
+		LoadState:        values["LoadState"],
+		ActiveState:      values["ActiveState"],
+		SubState:         values["SubState"],
+		MainPID:          pid,
+		UnitFileState:    values["UnitFileState"],
+		FragmentPath:     values["FragmentPath"],
+		DropInPaths:      values["DropInPaths"],
+		NeedDaemonReload: values["NeedDaemonReload"],
 	}, nil
 }
 
@@ -89,7 +94,8 @@ func Inspect(unit string) (Snapshot, error) {
 		"systemctl",
 		"--no-pager",
 		"show",
-		"--property=Id,LoadState,ActiveState,SubState,MainPID,UnitFileState,FragmentPath",
+		"--all",
+		"--property=Id,LoadState,ActiveState,SubState,MainPID,UnitFileState,FragmentPath,DropInPaths,NeedDaemonReload",
 		"--",
 		unit,
 	).Output()

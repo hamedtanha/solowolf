@@ -12,6 +12,8 @@ SubState=running
 MainPID=1234
 UnitFileState=enabled
 FragmentPath=/etc/systemd/system/cpuminer.service
+DropInPaths=
+NeedDaemonReload=no
 `
 
 func TestParseSnapshot(t *testing.T) {
@@ -21,13 +23,14 @@ func TestParseSnapshot(t *testing.T) {
 	}
 
 	want := Snapshot{
-		ID:            "cpuminer.service",
-		LoadState:     "loaded",
-		ActiveState:   "active",
-		SubState:      "running",
-		MainPID:       1234,
-		UnitFileState: "enabled",
-		FragmentPath:  "/etc/systemd/system/cpuminer.service",
+		ID:               "cpuminer.service",
+		LoadState:        "loaded",
+		ActiveState:      "active",
+		SubState:         "running",
+		MainPID:          1234,
+		UnitFileState:    "enabled",
+		FragmentPath:     "/etc/systemd/system/cpuminer.service",
+		NeedDaemonReload: "no",
 	}
 
 	if got != want {
