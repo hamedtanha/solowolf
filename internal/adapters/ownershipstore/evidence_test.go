@@ -80,3 +80,33 @@ func TestCorruptedEvidence(t *testing.T) {
 		t.Fatal("corrupted storage must remain unknown")
 	}
 }
+
+func TestIncompleteEvidence(t *testing.T) {
+	tests := map[string]string{
+		"missing identity":   `{"version":1}`,
+		"null identity":      `{"version":1,"identity":null}`,
+		"empty object":       `{"version":1,"identity":{}}`,
+		"partial identity":   `{"version":1,"identity":{"unit_id":""}}`,
+		"duplicate version":  `{"version":1,"version":1,"identity":{"unit_id":"","fragment_path":"","config_digest":""}}`,
+		"duplicate identity": `{"version":1,"identity":{},"identity":{"unit_id":"","fragment_path":"","config_digest":""}}`,
+	}
+
+	for name, raw := range tests {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(privateTempDir(t), "ownership.json")
+
+			if err := os.WriteFile(path, []byte(raw), 0600); err != nil {
+				t.Fatal(err)
+			}
+
+			evidence, err := ReadEvidence(path)
+			if !errors.Is(err, ErrInvalidRecord) {
+				t.Fatalf("expected invalid record, got %v", err)
+			}
+
+			if evidence.Status != service.RecordUnknown {
+				t.Fatalf("unexpected status: %v", evidence.Status)
+			}
+		})
+	}
+}

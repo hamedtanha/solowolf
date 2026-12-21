@@ -104,6 +104,12 @@ func loadRecord(path string) (service.OwnershipRecord, error) {
 		return service.OwnershipRecord{}, ErrInvalidRecord
 	}
 
+	// Accept only the exact representation written by this store.
+	canonical, err := json.Marshal(record)
+	if err != nil || !bytes.Equal(data, canonical) {
+		return service.OwnershipRecord{}, ErrInvalidRecord
+	}
+
 	return record, nil
 }
 
