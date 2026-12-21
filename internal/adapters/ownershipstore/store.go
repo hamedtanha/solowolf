@@ -43,7 +43,7 @@ func checkDir(dir string) error {
 	return nil
 }
 
-func Load(path string) (service.OwnershipRecord, error) {
+func loadRecord(path string) (service.OwnershipRecord, error) {
 	var record service.OwnershipRecord
 
 	if err := checkDir(filepath.Dir(path)); err != nil {
@@ -100,7 +100,7 @@ func Load(path string) (service.OwnershipRecord, error) {
 		return service.OwnershipRecord{}, ErrInvalidRecord
 	}
 
-	if !valid(record) {
+	if !valid(record) && !emptyRecord(record) {
 		return service.OwnershipRecord{}, ErrInvalidRecord
 	}
 
@@ -112,6 +112,10 @@ func Save(path string, record service.OwnershipRecord) error {
 		return ErrInvalidRecord
 	}
 
+	return createRecord(path, record)
+}
+
+func createRecord(path string, record service.OwnershipRecord) error {
 	dir := filepath.Dir(path)
 
 	if err := checkDir(dir); err != nil {
