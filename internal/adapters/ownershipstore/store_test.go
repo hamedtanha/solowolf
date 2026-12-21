@@ -152,3 +152,58 @@ func privateTempDir(t *testing.T) string {
 
 	return dir
 }
+
+func TestExistingRecordCannotBeOverwritten(t *testing.T) {
+	path := filepath.Join(privateTempDir(t), "ownership.json")
+	original := fixture()
+
+	if err := Save(path, original); err != nil {
+		t.Fatal(err)
+	}
+
+	changed := original
+	changed.Identity.ConfigDigest = strings.Repeat("b", 64)
+
+	if err := Save(path, changed); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("expected existing record rejection: %v", err)
+	}
+
+	got, err := Load(path)
+	if err != nil || got != original {
+		t.Fatal("original ownership record changed")
+	}
+}
+
+func TestConcurrentCreation(t *testing.T) {
+	path := filepath.Join(privateTempDir(t), "ownership.json")
+	results := make(chan error, 8)
+
+	for i := 0; i < 8; i++ {
+		go func() {
+			results <- Save(path, fixture())
+		}()
+	}
+
+	success := 0
+
+	for i := 0; i < 8; i++ {
+		err := <-results
+
+		switch {
+		case err == nil:
+			success++
+		case errors.Is(err, os.ErrExist):
+		default:
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+
+	if success != 1 {
+		t.Fatalf("expected one successful writer, got %d", success)
+	}
+
+	got, err := Load(path)
+	if err != nil || got != fixture() {
+		t.Fatal("invalid persisted record")
+	}
+}

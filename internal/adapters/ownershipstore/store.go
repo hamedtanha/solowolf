@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/hamedtanha/solowolf/internal/service"
 )
@@ -14,6 +15,12 @@ import (
 const maxRecordSize = 4096
 
 var ErrInvalidRecord = errors.New("invalid ownership record")
+
+// ownedByCurrentUser checks the effective UID.
+func ownedByCurrentUser(info os.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && stat.Uid == uint32(os.Geteuid())
+}
 
 func valid(record service.OwnershipRecord) bool {
 	return record.Version == 1 && record.Identity.Valid()
@@ -27,7 +34,9 @@ func checkDir(dir string) error {
 		return err
 	}
 
-	if !info.IsDir() || info.Mode().Perm() != 0700 {
+	if !info.IsDir() ||
+		info.Mode().Perm() != 0700 ||
+		!ownedByCurrentUser(info) {
 		return ErrInvalidRecord
 	}
 
@@ -48,6 +57,7 @@ func Load(path string) (service.OwnershipRecord, error) {
 
 	if !info.Mode().IsRegular() ||
 		info.Mode().Perm() != 0600 ||
+		!ownedByCurrentUser(info) ||
 		info.Size() > maxRecordSize {
 		return record, ErrInvalidRecord
 	}
@@ -57,6 +67,18 @@ func Load(path string) (service.OwnershipRecord, error) {
 		return record, err
 	}
 	defer f.Close()
+
+	opened, err := f.Stat()
+	if err != nil {
+		return record, err
+	}
+
+	if !os.SameFile(info, opened) ||
+		!opened.Mode().IsRegular() ||
+		opened.Mode().Perm() != 0600 ||
+		!ownedByCurrentUser(opened) {
+		return record, ErrInvalidRecord
+	}
 
 	data, err := io.ReadAll(io.LimitReader(f, maxRecordSize+1))
 	if err != nil {
@@ -129,7 +151,7 @@ func Save(path string, record service.OwnershipRecord) error {
 		return err
 	}
 
-	if err := os.Rename(f.Name(), path); err != nil {
+	if err := os.Link(f.Name(), path); err != nil {
 		return err
 	}
 
