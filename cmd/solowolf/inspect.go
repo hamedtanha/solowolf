@@ -21,7 +21,8 @@ func inspect(out io.Writer, r host.CPUReport) int {
 	fmt.Fprintf(out, "Logical CPUs   : %d\n", r.Capacity.LogicalCPUs)
 
 	if r.AffinityKnown {
-		fmt.Fprintf(out, "Affinity Mask  : %d CPUs\n", r.Capacity.AffinityCPUs)
+		fmt.Fprintf(out, "Affinity Mask  : %d CPUs\n", r.RawAffinityCPUs)
+		fmt.Fprintf(out, "Allowed Online : %d CPUs\n", r.Capacity.AffinityCPUs)
 	} else {
 		fmt.Fprintln(out, "Affinity Mask  : unknown")
 	}

@@ -14,13 +14,14 @@ func TestInspect(t *testing.T) {
 		Platform: domain.Platform{OS: "linux", Arch: "amd64"},
 		Capacity: domain.Capacity{
 			LogicalCPUs:  4,
-			AffinityCPUs: 128,
+			AffinityCPUs: 4,
 			QuotaCPUs:    1,
 		},
-		AffinityKnown: true,
-		QuotaKnown:    true,
-		FeaturesKnown: true,
-		Features:      map[string]bool{"avx2": true},
+		AffinityKnown:   true,
+		RawAffinityCPUs: 128,
+		QuotaKnown:      true,
+		FeaturesKnown:   true,
+		Features:        map[string]bool{"avx2": true},
 	}
 
 	var out bytes.Buffer

@@ -15,13 +15,14 @@ type CPUPaths struct {
 }
 
 type CPUReport struct {
-	Platform      domain.Platform
-	Capacity      domain.Capacity
-	Features      map[string]bool
-	AffinityKnown bool
-	QuotaKnown    bool
-	FeaturesKnown bool
-	Warnings      []string
+	Platform        domain.Platform
+	Capacity        domain.Capacity
+	Features        map[string]bool
+	AffinityKnown   bool
+	RawAffinityCPUs int
+	QuotaKnown      bool
+	FeaturesKnown   bool
+	Warnings        []string
 }
 
 func ProbeCPU(platform domain.Platform, logical int, paths CPUPaths) CPUReport {
@@ -38,6 +39,7 @@ func ProbeCPU(platform domain.Platform, logical int, paths CPUPaths) CPUReport {
 	if raw, err := os.ReadFile(paths.Status); err == nil {
 		if n, err := ParseAffinity(string(raw)); err == nil {
 			r.Capacity.AffinityCPUs = n
+			r.RawAffinityCPUs = n
 			r.AffinityKnown = true
 		}
 	}
@@ -98,6 +100,23 @@ func ProbeCurrentCPU() CPUReport {
 
 	if ok, _ := platform.Compatibility(); !ok {
 		return r
+	}
+
+	online, onlineErr := os.ReadFile("/sys/devices/system/cpu/online")
+	status, statusErr := os.ReadFile("/proc/self/status")
+
+	r.AffinityKnown = false
+	r.Capacity.AffinityCPUs = 0
+
+	if onlineErr == nil && statusErr == nil {
+		if n, err := AvailableCPUCount(string(online), string(status)); err == nil {
+			r.Capacity.AffinityCPUs = n
+			r.AffinityKnown = true
+		}
+	}
+
+	if !r.AffinityKnown {
+		r.Warnings = append(r.Warnings, "online CPU intersection unavailable")
 	}
 
 	quota, err := DiscoverCPUQuota(

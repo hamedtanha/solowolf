@@ -8,25 +8,30 @@ import (
 
 // ParseCPUList parses Linux CPU lists such as 0-3,6,8-9.
 func ParseCPUList(raw string) (int, error) {
+	set, err := parseCPUSet(raw)
+	return len(set), err
+}
+
+func parseCPUSet(raw string) (map[int]struct{}, error) {
 	seen := make(map[int]struct{})
 
 	for _, part := range strings.Split(strings.TrimSpace(raw), ",") {
 		bounds := strings.Split(part, "-")
 
 		if len(bounds) > 2 {
-			return 0, fmt.Errorf("invalid CPU range")
+			return nil, fmt.Errorf("invalid CPU range")
 		}
 
 		first, err := strconv.Atoi(bounds[0])
 		if err != nil || first < 0 || first > 1048575 {
-			return 0, fmt.Errorf("invalid CPU index")
+			return nil, fmt.Errorf("invalid CPU index")
 		}
 
 		last := first
 		if len(bounds) == 2 {
 			last, err = strconv.Atoi(bounds[1])
 			if err != nil || last < first || last > 1048575 {
-				return 0, fmt.Errorf("invalid CPU range")
+				return nil, fmt.Errorf("invalid CPU range")
 			}
 		}
 
@@ -35,7 +40,7 @@ func ParseCPUList(raw string) (int, error) {
 		}
 	}
 
-	return len(seen), nil
+	return seen, nil
 }
 
 // ParseCPUQuota parses the cgroup v2 cpu.max format.
@@ -65,14 +70,44 @@ func ParseCPUQuota(raw string) (float64, error) {
 
 // ParseAffinity extracts the allowed CPU count from proc status.
 func ParseAffinity(raw string) (int, error) {
+	set, err := parseAffinitySet(raw)
+	return len(set), err
+}
+
+func parseAffinitySet(raw string) (map[int]struct{}, error) {
 	for _, line := range strings.Split(raw, "\n") {
 		key, value, ok := strings.Cut(line, ":")
 		if ok && strings.TrimSpace(key) == "Cpus_allowed_list" {
-			return ParseCPUList(value)
+			return parseCPUSet(value)
+		}
+	}
+	return nil, fmt.Errorf("CPU affinity unavailable")
+}
+
+// AvailableCPUCount counts online CPUs allowed by affinity.
+func AvailableCPUCount(online, status string) (int, error) {
+	active, err := parseCPUSet(online)
+	if err != nil {
+		return 0, err
+	}
+
+	allowed, err := parseAffinitySet(status)
+	if err != nil {
+		return 0, err
+	}
+
+	count := 0
+	for cpu := range active {
+		if _, ok := allowed[cpu]; ok {
+			count++
 		}
 	}
 
-	return 0, fmt.Errorf("CPU affinity unavailable")
+	if count == 0 {
+		return 0, fmt.Errorf("no online CPUs in affinity mask")
+	}
+
+	return count, nil
 }
 
 // ParseCPUFeatures returns features shared by all reported CPUs.

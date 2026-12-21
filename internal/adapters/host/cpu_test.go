@@ -89,3 +89,38 @@ func TestParseCPUFeatures(t *testing.T) {
 		t.Fatal("missing features accepted")
 	}
 }
+
+func TestAvailableCPUCount(t *testing.T) {
+	tests := []struct {
+		name    string
+		online  string
+		allowed string
+		want    int
+	}{
+		{"vm-offline-cpus", "0-3", "0-127", 4},
+		{"sparse-mask", "0-3,8-11", "2,8,10,20", 3},
+		{"partial-overlap", "0-3", "2-7", 2},
+		{"single-cpu", "0-3", "2", 1},
+		{"disjoint", "0-3", "8-11", 0},
+		{"invalid-online", "", "0-3", 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status := "Cpus_allowed_list: " + tt.allowed
+			got, err := AvailableCPUCount(tt.online, status)
+
+			if tt.want == 0 {
+				if err == nil {
+					t.Fatal("expected unavailable capacity")
+				}
+				return
+			}
+
+			if err != nil || got != tt.want {
+				t.Fatalf("got=%d want=%d err=%v",
+					got, tt.want, err)
+			}
+		})
+	}
+}
