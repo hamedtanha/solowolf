@@ -66,7 +66,7 @@ Default tests must run offline after dependencies are available, without root, r
 
 ## 6. Versioning and release evidence
 
-Use semantic versions for the application. The target sequence is `v2.0.0-alpha.1`, `v2.0.0-beta.1`, `v2.0.0-rc.1`, then `v2.0.0`. These are planned milestones. Document revisions such as draft 0.1 do not create release tags.
+Use semantic versions for the application. SoloWolf versions are independent of SoloCtl. Start with `v0.1.0`; subsequent `v0.x.x` versions follow demonstrated needs. Reserve `v1.0.0` for the first stable release. Document revisions such as draft 0.1 do not create release tags.
 
 After the stable release, use patch for compatible fixes, minor for compatible additions and major for breaking public contracts. Review CLI flags, exit behavior, structured output and configuration compatibility. Version database migrations and snapshot schemas independently. Never edit an applied migration. Reject unsupported newer schemas without writing.
 
