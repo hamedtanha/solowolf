@@ -9,7 +9,7 @@
 | SoloWolf · `solowolf` · “Hunt alone. Fear none.” | Keep one name for the project and command. SoloBit overlaps with a mining pool and SoloPulse with a mining monitor. Two unrelated [game research](https://github.com/GameAISchool2024members/SoloWolf) and [language](https://github.com/TheNickSuper/solowolf) projects use SoloWolf. The naming search was preliminary. |
 | Keep development private | Public release needs a separate decision. No license or release tag has been selected. |
 | Start an independent Go implementation | Target a standalone Linux management binary. Keep Python SoloCtl 1.6.0 available for behavioral comparisons. The external miner remains responsible for hashing. |
-| Target v2.0.0 | Preserve the product lineage without changing the existing deployment. |
+| Start at v0.1.0 | Independent versioning; retain SoloCtl as a reference without changing its deployment. Later versions follow demonstrated needs. |
 
 ## Proposed architecture
 
