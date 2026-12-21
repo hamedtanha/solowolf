@@ -70,5 +70,33 @@ func inspect(out io.Writer, r host.CPUReport) int {
 }
 
 func inspectCurrent(out io.Writer) int {
-	return inspect(out, host.ProbeCurrentCPU())
+	report := host.ProbeCurrentCPU()
+	code := inspect(out, report)
+
+	if ok, _ := report.Platform.Compatibility(); !ok {
+		return code
+	}
+
+	services := host.ProbeServices()
+	renderServices(out, services)
+
+	if !services.Known {
+		return 1
+	}
+
+	return code
+}
+
+func renderServices(out io.Writer, report host.ServiceReport) {
+	switch {
+	case !report.Known:
+		fmt.Fprintln(out, "Service Units  : unknown")
+	case len(report.Units) == 0:
+		fmt.Fprintln(out, "Service Units  : no matching units")
+	default:
+		fmt.Fprintf(out, "Service Units  : %d matching units\n", len(report.Units))
+		for _, unit := range report.Units {
+			fmt.Fprintf(out, "  %-30s %s\n", unit.Name, unit.State)
+		}
+	}
 }

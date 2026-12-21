@@ -58,3 +58,42 @@ func TestInspect(t *testing.T) {
 		t.Fatalf("unsupported platform: exit code=%d", code)
 	}
 }
+
+func TestRenderServices(t *testing.T) {
+	tests := []struct {
+		name   string
+		report adapter.ServiceReport
+		want   string
+	}{
+		{
+			"unknown",
+			adapter.ServiceReport{},
+			"Service Units  : unknown",
+		},
+		{
+			"empty",
+			adapter.ServiceReport{Known: true},
+			"Service Units  : no matching units",
+		},
+		{
+			"detected",
+			adapter.ServiceReport{
+				Known: true,
+				Units: []adapter.ServiceUnit{
+					{Name: "cpuminer.service", State: "enabled"},
+				},
+			},
+			"cpuminer.service",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			renderServices(&out, tt.report)
+			if !strings.Contains(out.String(), tt.want) {
+				t.Fatalf("unexpected output: %s", out.String())
+			}
+		})
+	}
+}
