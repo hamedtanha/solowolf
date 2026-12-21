@@ -20,6 +20,10 @@ This repository contains planning documents only. There is no release or install
 - [Decisions and proposed milestones](docs/design.md)
 - [GitHub research and regression tests](docs/research.md)
 
+## Development
+
+- [Go conventions, testing, Git workflow and versioning](CONTRIBUTING.md)
+
 ## Origins
 
 SoloCtl 1.6.0 is the stable Python reference. It established a terminal dashboard, SQLite history, named wallet profiles and a private read-only Telegram viewer. SoloWolf will develop independently. The existing installation stays in place.
