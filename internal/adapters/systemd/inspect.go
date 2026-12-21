@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hamedtanha/solowolf/internal/service"
 )
 
 type Snapshot struct {
@@ -73,9 +75,7 @@ func ParseSnapshot(raw string) (Snapshot, error) {
 
 // Inspect reads service properties without modifying the unit.
 func Inspect(unit string) (Snapshot, error) {
-	if !strings.HasSuffix(unit, ".service") ||
-		strings.HasPrefix(unit, "-") ||
-		strings.ContainsAny(unit, "/ \t\r\n*?[]") {
+	if !service.ValidUnitID(unit) {
 		return Snapshot{}, fmt.Errorf("invalid service unit")
 	}
 
