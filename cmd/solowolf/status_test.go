@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hamedtanha/solowolf/internal/adapters/miner"
 	"github.com/hamedtanha/solowolf/internal/adapters/systemd"
 	"github.com/hamedtanha/solowolf/internal/telemetry"
 )
@@ -24,7 +25,7 @@ func TestRuntimeStatus(t *testing.T) {
 	} {
 		var out bytes.Buffer
 		s := systemd.Snapshot{ID: "test.service", LoadState: "loaded", ActiveState: tc.active, SubState: tc.sub, MainPID: tc.pid}
-		if err := renderRuntime(&out, s, telemetry.WorkEvidence{}); err != nil {
+		if err := renderRuntime(&out, s, miner.Observation{}); err != nil {
 			t.Fatal(err)
 		}
 		for _, want := range []string{"Service: " + tc.state, "Health: " + tc.health, "Resolved: unknown", "Hashrate: unknown"} {
@@ -53,7 +54,7 @@ func TestLocalRateWithoutJob(t *testing.T) {
 	s := systemd.Snapshot{ID: "test.service", LoadState: "loaded", ActiveState: "active", SubState: "running", MainPID: 42}
 	var out bytes.Buffer
 	work := telemetry.WorkEvidence{RateAt: time.Now(), RateHPS: 13010000}
-	if err := renderRuntime(&out, s, work); err != nil {
+	if err := renderRuntime(&out, s, miner.Observation{WorkEvidence: work}); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Hashrate: 13.01 MH/s", "Work: unknown", "Health: unknown"} {
@@ -68,10 +69,10 @@ func TestRecentJobAndRate(t *testing.T) {
 	s := systemd.Snapshot{ID: "test.service", LoadState: "loaded", ActiveState: "active", SubState: "running", MainPID: 42}
 	w := telemetry.WorkEvidence{SnapshotAt: now, JobAt: now, RateAt: now, RateHPS: 19e6}
 	var out bytes.Buffer
-	if err := renderRuntime(&out, s, w); err != nil {
+	if err := renderRuntime(&out, s, miner.Observation{WorkEvidence: w, Pool: "pool.test:3333", Difficulty: 10000}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Health: healthy", "Work: fresh", "Hashrate: 19 MH/s", "Acceptance: unknown"} {
+	for _, want := range []string{"Pool: pool.test:3333", "Share difficulty: 10000", "Health: healthy", "Work: fresh", "Hashrate: 19 MH/s", "Acceptance: unknown"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(out.String())
 		}

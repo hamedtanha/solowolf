@@ -57,3 +57,34 @@ func TestStratumWork(t *testing.T) {
 		}
 	}
 }
+
+func TestObservedPoolAndDifficulty(t *testing.T) {
+	at := time.Now()
+	var w Observation
+	add := func(msg string) { w = applyMessage(w, msg, at) }
+	add("Stratum connect stratum+tcp://stratum.ckpool.org:3333")
+	if w.Pool != "" {
+		t.Fatal("attempt shown as connected")
+	}
+	add("Stratum connection established")
+	add("New Stratum Diff 10000, Block 981075, Tx 11, Job abc")
+	add("Stratum keepalive requesting lower difficulty")
+	if w.Pool != "stratum.ckpool.org:3333" || w.Difficulty != 10000 {
+		t.Fatal(w)
+	}
+	add("Stratum connection reset")
+	add("Stratum connection established")
+	add("New Work: Block 981075, Tx 12, Netdiff 1.3468e+14, Job def")
+	if w.Pool != "" || w.Difficulty != 0 {
+		t.Fatal("reused old session evidence")
+	}
+	add("Diff: Net 1.3468e+14, Stratum 10000, Target 5000")
+	if w.Difficulty != 10000 {
+		t.Fatal(w)
+	}
+	add("Stratum connect stratum+tcp://user:pass@pool.test:3333")
+	add("Stratum connection established")
+	if w.Pool != "" || w.Difficulty != 0 {
+		t.Fatal("unsafe endpoint or stale difficulty")
+	}
+}

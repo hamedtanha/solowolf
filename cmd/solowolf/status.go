@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/hamedtanha/solowolf/internal/adapters/host"
@@ -53,7 +54,7 @@ func currentStatus(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "service unavailable or alias, specify the loaded unit ID")
 		return 1
 	}
-	var work telemetry.WorkEvidence
+	var work miner.Observation
 	if snap.Runtime() == service.Running {
 		work = miner.JournalWork(snap.ID, snap.InvocationID)
 	}
@@ -64,7 +65,7 @@ func currentStatus(args []string, out, errOut io.Writer) int {
 	return 0
 }
 
-func renderRuntime(out io.Writer, snap systemd.Snapshot, work telemetry.WorkEvidence) error {
+func renderRuntime(out io.Writer, snap systemd.Snapshot, work miner.Observation) error {
 	state, process := "unknown", connection.Unknown
 	switch snap.Runtime() {
 	case service.Running:
@@ -76,20 +77,27 @@ func renderRuntime(out io.Writer, snap systemd.Snapshot, work telemetry.WorkEvid
 	}
 	stages := connection.Stages{Process: process}
 	now := time.Now()
+	pool, difficulty := "unknown", "unknown"
 	rate, jobAge := "unknown", "unknown"
 	if state != "running" {
-		work = telemetry.WorkEvidence{}
+		work = miner.Observation{}
 	}
 	if !work.JobAt.IsZero() && !work.JobAt.After(now) {
 		jobAge = now.Sub(work.JobAt).Truncate(time.Second).String()
 		if now.Sub(work.JobAt) <= telemetry.FreshnessLimit {
 			stages.Upstream, stages.Session = connection.OK, connection.OK
+			if work.Pool != "" {
+				pool = work.Pool
+			}
+			if work.Difficulty > 0 {
+				difficulty = strconv.FormatFloat(work.Difficulty, 'g', -1, 64)
+			}
 		}
 	}
 	if !work.RateAt.IsZero() && !work.RateAt.After(now) && now.Sub(work.RateAt) <= telemetry.FreshnessLimit {
 		rate = fmt.Sprintf("%.6g MH/s", work.RateHPS/1e6)
 	}
-	if err := status.Render(out, now, stages, work, nil); err != nil {
+	if err := status.Render(out, now, stages, work.WorkEvidence, nil); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(out, "Service: %s\n", state); err != nil {
@@ -102,6 +110,6 @@ func renderRuntime(out io.Writer, snap systemd.Snapshot, work telemetry.WorkEvid
 		}
 		name = name[74:]
 	}
-	_, err := fmt.Fprintf(out, "Unit: %s\nPool: unknown\nRoute: unknown\nProfile match: unknown\nHashrate: %s\nJob age: %s\nLast reply: unknown\n", name, rate, jobAge)
+	_, err := fmt.Fprintf(out, "Unit: %s\nPool: %s\nShare difficulty: %s\nRoute: unknown\nProfile match: unknown\nHashrate: %s\nJob age: %s\nLast reply: unknown\n", name, pool, difficulty, rate, jobAge)
 	return err
 }

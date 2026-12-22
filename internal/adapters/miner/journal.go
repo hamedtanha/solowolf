@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"math"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -15,26 +16,54 @@ import (
 	"github.com/hamedtanha/solowolf/internal/telemetry"
 )
 
+type Observation struct {
+	telemetry.WorkEvidence
+	Pool       string
+	Difficulty float64
+	pending    string
+}
+
+var endpoint = regexp.MustCompile(`^Stratum connect stratum\+(?:tcp|ssl|tcps)://([A-Za-z0-9._-]+):([0-9]{1,5})/?package miner
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"math"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/hamedtanha/solowolf/internal/service"
+	"github.com/hamedtanha/solowolf/internal/telemetry"
+)
+
+)
+var diffLine = regexp.MustCompile(`^(?:New Stratum Diff |Diff: Net [^,]+, Stratum )([0-9.eE+-]+),`)
+
 // JournalWork scopes job and local rate evidence to one service invocation.
-func JournalWork(unit, invocation string) telemetry.WorkEvidence {
+func JournalWork(unit, invocation string) Observation {
 	id, err := hex.DecodeString(invocation)
 	if !service.ValidUnitID(unit) || err != nil || len(id) != 16 || invocation == "00000000000000000000000000000000" {
-		return telemetry.WorkEvidence{}
+		return Observation{}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	raw, err := exec.CommandContext(ctx, "journalctl", "--quiet", "--no-pager", "-b", "-n", "64", "-o", "json",
+	raw, err := exec.CommandContext(ctx, "journalctl", "--quiet", "--no-pager", "-b", "-n", "256", "-o", "json",
 		"--output-fields=MESSAGE,_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID",
 		"_SYSTEMD_UNIT="+unit, "_SYSTEMD_INVOCATION_ID="+invocation).Output()
 	if err != nil {
-		return telemetry.WorkEvidence{}
+		return Observation{}
 	}
 	return latestWork(raw, unit, invocation, time.Now())
 }
 
-func latestWork(raw []byte, unit, invocation string, now time.Time) telemetry.WorkEvidence {
+func latestWork(raw []byte, unit, invocation string, now time.Time) Observation {
 	lines := bytes.Split(raw, []byte("\n"))
-	var work telemetry.WorkEvidence
+	var work Observation
 	for _, line := range lines {
 		var row struct {
 			Message string `json:"MESSAGE"`
@@ -55,7 +84,7 @@ func latestWork(raw []byte, unit, invocation string, now time.Time) telemetry.Wo
 		}
 	}
 	if work.JobAt.IsZero() && now.Sub(work.RateAt) > telemetry.FreshnessLimit {
-		return telemetry.WorkEvidence{}
+		return Observation{}
 	}
 	work.SnapshotAt = now
 	return work
@@ -68,13 +97,24 @@ var (
 	reset   = regexp.MustCompile(`^(Stratum (connect |connection (reset|failed|timeout|established)|authentication failed)|stratum_recv_line (failed|timed out)|\.\.\.retry after |workio thread dead)`)
 )
 
-func applyMessage(w telemetry.WorkEvidence, message string, at time.Time) telemetry.WorkEvidence {
+func applyMessage(w Observation, message string, at time.Time) Observation {
 	msg := logTime.ReplaceAllString(strings.TrimSpace(message), "")
 	switch {
+	case strings.HasPrefix(msg, "Stratum connect "):
+		m := endpoint.FindStringSubmatch(msg)
+		if m != nil && len(m[1]) <= 65 {
+			if port, err := strconv.ParseUint(m[2], 10, 16); err == nil && port > 0 {
+				return Observation{pending: m[1] + ":" + m[2]}
+			}
+		}
+		return Observation{}
+	case msg == "Stratum connection established":
+		return Observation{Pool: w.pending}
 	case reset.MatchString(msg):
-		return telemetry.WorkEvidence{}
+		return Observation{}
 	case jobLine.MatchString(msg):
 		w.JobAt = at
+		w.Difficulty = 0
 	default:
 		if m := ttfLine.FindStringSubmatch(msg); m != nil {
 			// Only the leading local rate, never network rate or estimated times.
@@ -82,6 +122,11 @@ func applyMessage(w telemetry.WorkEvidence, message string, at time.Time) teleme
 		}
 		if hps, ok := ParseHashrate(msg); ok {
 			w.RateAt, w.RateHPS = at, hps
+		}
+	}
+	if m := diffLine.FindStringSubmatch(msg); m != nil && !w.JobAt.IsZero() {
+		if diff, err := strconv.ParseFloat(m[1], 64); err == nil && diff > 0 && !math.IsInf(diff, 0) {
+			w.Difficulty = diff
 		}
 	}
 	return w
