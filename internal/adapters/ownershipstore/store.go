@@ -6,9 +6,8 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
-	"syscall"
 
+	"github.com/hamedtanha/solowolf/internal/adapters/privatefile"
 	"github.com/hamedtanha/solowolf/internal/service"
 )
 
@@ -16,79 +15,27 @@ const maxRecordSize = 4096
 
 var ErrInvalidRecord = errors.New("invalid ownership record")
 
-// ownedByCurrentUser checks the effective UID.
-func ownedByCurrentUser(info os.FileInfo) bool {
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	return ok && stat.Uid == uint32(os.Geteuid())
-}
-
 func valid(record service.OwnershipRecord) bool {
 	return record.Version == 1 && record.Identity.Valid()
 }
 
-// checkDir requires an existing private directory.
-// The caller must provide a trusted directory path.
-func checkDir(dir string) error {
-	info, err := os.Lstat(dir)
-	if err != nil {
-		return err
-	}
-
-	if !info.IsDir() ||
-		info.Mode().Perm() != 0700 ||
-		!ownedByCurrentUser(info) {
+func storageError(err error) error {
+	if errors.Is(err, privatefile.ErrUnsafe) {
 		return ErrInvalidRecord
 	}
+	return err
+}
 
-	return nil
+func checkDir(dir string) error {
+	return storageError(privatefile.CheckDir(dir))
 }
 
 func loadRecord(path string) (service.OwnershipRecord, error) {
 	var record service.OwnershipRecord
-
-	if err := checkDir(filepath.Dir(path)); err != nil {
-		return record, err
-	}
-
-	info, err := os.Lstat(path)
+	data, err := privatefile.Read(path, maxRecordSize)
 	if err != nil {
-		return record, err
+		return record, storageError(err)
 	}
-
-	if !info.Mode().IsRegular() ||
-		info.Mode().Perm() != 0600 ||
-		!ownedByCurrentUser(info) ||
-		info.Size() > maxRecordSize {
-		return record, ErrInvalidRecord
-	}
-
-	f, err := os.Open(path)
-	if err != nil {
-		return record, err
-	}
-	defer f.Close()
-
-	opened, err := f.Stat()
-	if err != nil {
-		return record, err
-	}
-
-	if !os.SameFile(info, opened) ||
-		!opened.Mode().IsRegular() ||
-		opened.Mode().Perm() != 0600 ||
-		!ownedByCurrentUser(opened) {
-		return record, ErrInvalidRecord
-	}
-
-	data, err := io.ReadAll(io.LimitReader(f, maxRecordSize+1))
-	if err != nil {
-		return record, err
-	}
-
-	if len(data) > maxRecordSize {
-		return record, ErrInvalidRecord
-	}
-
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 
@@ -131,12 +78,6 @@ func writeRecord(
 	record service.OwnershipRecord,
 	publish func(string, string) error,
 ) error {
-	dir := filepath.Dir(path)
-
-	if err := checkDir(dir); err != nil {
-		return err
-	}
-
 	data, err := json.Marshal(record)
 	if err != nil {
 		return err
@@ -146,39 +87,5 @@ func writeRecord(
 		return ErrInvalidRecord
 	}
 
-	f, err := os.CreateTemp(dir, ".ownership-*")
-	if err != nil {
-		return err
-	}
-
-	defer os.Remove(f.Name())
-	defer f.Close()
-
-	if err := f.Chmod(0600); err != nil {
-		return err
-	}
-
-	if _, err := f.Write(data); err != nil {
-		return err
-	}
-
-	if err := f.Sync(); err != nil {
-		return err
-	}
-
-	if err := f.Close(); err != nil {
-		return err
-	}
-
-	if err := publish(f.Name(), path); err != nil {
-		return err
-	}
-
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-
-	return d.Sync()
+	return storageError(privatefile.Write(path, data, publish))
 }
