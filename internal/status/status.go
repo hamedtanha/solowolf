@@ -15,6 +15,8 @@ func Assess(now time.Time, stages connection.Stages, work telemetry.WorkEvidence
 	fresh := telemetry.AssessWork(now, work)
 	health := "unknown"
 	switch {
+	case link.Status == connection.Idle:
+		health = "stopped"
 	case fresh == telemetry.Expired:
 		health = "stale"
 	case link.Status == connection.Failed:

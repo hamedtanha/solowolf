@@ -20,7 +20,7 @@ func TestRuntimeStatus(t *testing.T) {
 	}{
 		{"active", "running", 42, "running", "unknown"},
 		{"active", "running", 0, "unknown", "unknown"},
-		{"inactive", "dead", 0, "stopped", "failed"},
+		{"inactive", "dead", 0, "stopped", "stopped"},
 		{"failed", "failed", 0, "failed", "failed"},
 	} {
 		var out bytes.Buffer
@@ -90,5 +90,16 @@ func TestRunShares(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(out.String())
 		}
+	}
+}
+
+func TestStoppedDashboard(t *testing.T) {
+	s := systemd.Snapshot{LoadState: "loaded", ActiveState: "inactive", SubState: "dead"}
+	var out bytes.Buffer
+	if err := renderView(&out, s, miner.Observation{}, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "idle (process)") || strings.Contains(out.String(), "failed") {
+		t.Fatal(out.String())
 	}
 }

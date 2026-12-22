@@ -120,3 +120,20 @@ func TestInvocationReplies(t *testing.T) {
 		t.Fatal("invalid solved count")
 	}
 }
+
+func TestStartupEstimate(t *testing.T) {
+	now := time.Now()
+	w := applyMessage(Observation{}, "New Stratum Diff 10000, Block 981210, Tx 10, Job abc", now)
+	w = applyMessage(w, "TTF @ 80.00 h/s: Block 0s, Share 17024y023d", now)
+	if !w.RateAt.IsZero() || w.JobAt.IsZero() || w.Difficulty != 10000 {
+		t.Fatal("startup estimate must not supply a rate or discard job evidence")
+	}
+	w = applyMessage(w, "TTF @ 17.56 Mh/s: Block 1044633431y002d, Share 28d07h", now)
+	if w.RateHPS != 17560000 {
+		t.Fatal("missing measured rate")
+	}
+	w = applyMessage(Observation{}, "Total: 80.00 H/s", now)
+	if w.RateHPS != 80 {
+		t.Fatal("genuine low rates remain valid")
+	}
+}

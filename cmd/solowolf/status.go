@@ -93,7 +93,7 @@ func renderView(out io.Writer, snap systemd.Snapshot, work miner.Observation, in
 	case service.Running:
 		state, process = "running", connection.OK
 	case service.Stopped:
-		state, process = "stopped", connection.Failed
+		state, process = "stopped", connection.Idle
 	case service.Failed:
 		state, process = "failed", connection.Failed
 	}
@@ -117,7 +117,14 @@ func renderView(out io.Writer, snap systemd.Snapshot, work miner.Observation, in
 		}
 	}
 	if !work.RateAt.IsZero() && !work.RateAt.After(now) && now.Sub(work.RateAt) <= telemetry.FreshnessLimit {
-		rate = fmt.Sprintf("%.6g MH/s", work.RateHPS/1e6)
+		switch {
+		case work.RateHPS < 1e3:
+			rate = fmt.Sprintf("%g H/s", work.RateHPS)
+		case work.RateHPS < 1e6:
+			rate = fmt.Sprintf("%.6g kH/s", work.RateHPS/1e3)
+		default:
+			rate = fmt.Sprintf("%.6g MH/s", work.RateHPS/1e6)
+		}
 	}
 	reply := "unknown"
 	if !work.LastReply.IsZero() && !work.LastReply.After(now) {

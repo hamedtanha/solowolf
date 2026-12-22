@@ -138,6 +138,10 @@ func applyMessage(w Observation, message string, at time.Time) Observation {
 		w.Difficulty = 0
 	default:
 		if m := ttfLine.FindStringSubmatch(msg); m != nil {
+			// cpuminer reports a placeholder rate with a zero block estimate at startup.
+			if strings.Contains(msg, ": Block 0s, Share ") {
+				return w
+			}
 			// Only the leading local rate, never network rate or estimated times.
 			msg = "Total: " + m[1] + " " + m[2] + "H/s"
 		}
