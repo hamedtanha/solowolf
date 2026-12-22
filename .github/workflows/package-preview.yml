@@ -1,0 +1,37 @@
+name: Test CLI package
+on:
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/package-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Build, install twice and remove CLI
+        run: |
+          set -eu
+          go test -count=1 ./...
+          bash packaging/build-deb.sh 0.1.0~dev1
+          (cd dist && sha256sum -c SHA256SUMS)
+          sudo dpkg -i dist/solowolf-linux-amd64.deb
+          sudo dpkg -i dist/solowolf-linux-amd64.deb
+          test "$(command -v solowolf)" = /usr/bin/solowolf
+          result=0
+          solowolf unknown-command || result=$?
+          test "$result" = 2
+          sudo dpkg -r solowolf
+          test ! -e /usr/bin/solowolf
