@@ -12,6 +12,16 @@ An operator manages one small Linux host over SSH. Connectivity may depend on a 
 
 The first candidate targets Ubuntu 24.04 amd64 with systemd, cgroup v2 and an external cpuminer-opt 26.1 process. Add Debian to the support table only after selecting and testing a release. Keep SoloCtl 1.6.0 available as an independent reference.
 
+## Simple by default. Powerful when needed.
+
+For each feature, identify the manual step it removes and the decision the operator keeps. Apply these rules to installation, setup, everyday use and recovery.
+
+- **Install once.** On a clean supported host, one documented command verifies and installs compatible binaries and dependencies. No compiler, manual unit edits or separate miner setup. Preserve existing installations and explain how to resume after a failure.
+- **Ask only what matters.** Detect available resources, recommend a CPU budget and explain the pool choice. Default to direct networking. Keep proxy and advanced settings available on demand. Validate the public receiving address locally and never request a seed or private key.
+- **Keep the operator in control.** Preview changes, allow back and cancel, and preserve saved settings on cancellation. Saving setup leaves mining idle. Require explicit permission to start mining, adopt an existing service, change the receiving address or pool, raise resource limits or alter system networking.
+- **Make daily use predictable.** Open a read-only overview with visible shortcuts. Keep plain output usable over SSH and in scripts. Distinguish missing data, stale data and measured zero. If a component fails, keep unaffected controls available and show one useful next step. Retry only within the selected connection policy.
+- **Make departure easy.** Offer single-command update and removal. Preview affected paths, retain user data by default and leave independently managed services alone.
+
 ## Release priorities
 
 P0 requirements block a release candidate. P1 features can ship later without blocking the first release. No milestone authorizes publication.
