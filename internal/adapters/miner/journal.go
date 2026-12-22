@@ -21,6 +21,8 @@ type Observation struct {
 	Pool       string
 	Difficulty float64
 	pending    string
+	Counts     *telemetry.Counts
+	LastReply  time.Time
 }
 
 var endpoint = regexp.MustCompile(`^Stratum connect stratum\+(?:tcp|ssl|tcps)://([A-Za-z0-9._-]+):([0-9]{1,5})/?$`)
@@ -65,7 +67,7 @@ func latestWork(raw []byte, unit, invocation string, now time.Time) Observation 
 			work = applyMessage(work, message, at)
 		}
 	}
-	if work.JobAt.IsZero() && now.Sub(work.RateAt) > telemetry.FreshnessLimit {
+	if work.Counts == nil && work.JobAt.IsZero() && now.Sub(work.RateAt) > telemetry.FreshnessLimit {
 		return Observation{}
 	}
 	work.SnapshotAt = now
@@ -81,19 +83,26 @@ var (
 
 func applyMessage(w Observation, message string, at time.Time) Observation {
 	msg := logTime.ReplaceAllString(strings.TrimSpace(message), "")
+	// The miner's cumulative counters span reconnects within this invocation.
+	if counts, ok := replyCounts(msg); ok {
+		w.Counts, w.LastReply = &counts, at
+		return w
+	}
+	cleared := Observation{Counts: w.Counts, LastReply: w.LastReply}
 	switch {
 	case strings.HasPrefix(msg, "Stratum connect "):
 		m := endpoint.FindStringSubmatch(msg)
 		if m != nil && len(m[1]) <= 65 {
 			if port, err := strconv.ParseUint(m[2], 10, 16); err == nil && port > 0 {
-				return Observation{pending: m[1] + ":" + m[2]}
+				cleared.pending = m[1] + ":" + m[2]
 			}
 		}
-		return Observation{}
+		return cleared
 	case msg == "Stratum connection established":
-		return Observation{Pool: w.pending}
+		cleared.Pool = w.pending
+		return cleared
 	case reset.MatchString(msg):
-		return Observation{}
+		return cleared
 	case jobLine.MatchString(msg):
 		w.JobAt = at
 		w.Difficulty = 0
@@ -112,4 +121,29 @@ func applyMessage(w Observation, message string, at time.Time) Observation {
 		}
 	}
 	return w
+}
+
+var replyLine = regexp.MustCompile(`^\x07?\d+ (Accepted |A)(\d+) (Stale |S)(\d+) (Rejected |R)(\d+) (BLOCK SOLVED |B)(\d+), [0-9]+\.[0-9]+ sec \([0-9]+ms\)$`)
+
+func replyCounts(msg string) (telemetry.Counts, bool) {
+	m := replyLine.FindStringSubmatch(msg)
+	if m == nil {
+		return telemetry.Counts{}, false
+	}
+	var c telemetry.Counts
+	labels := 0
+	for i, field := range []*uint64{&c.Accepted, &c.Stale, &c.Rejected, &c.Solved} {
+		n, err := strconv.ParseUint(m[2*i+2], 10, 32)
+		if err != nil {
+			return telemetry.Counts{}, false
+		}
+		if len(m[2*i+1]) > 1 {
+			if n == 0 {
+				return telemetry.Counts{}, false
+			}
+			labels++
+		}
+		*field = n
+	}
+	return c, labels == 1 && c.Solved <= c.Accepted
 }

@@ -78,3 +78,17 @@ func TestRecentJobAndRate(t *testing.T) {
 		}
 	}
 }
+
+func TestRunShares(t *testing.T) {
+	var out bytes.Buffer
+	s := systemd.Snapshot{LoadState: "loaded", ActiveState: "active", SubState: "running", MainPID: 1}
+	w := miner.Observation{Counts: &telemetry.Counts{Accepted: 3}, LastReply: time.Now().Add(-time.Minute)}
+	if err := renderRuntime(&out, s, w); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Resolved: 3 | Acceptance: 100.0%", "accepted 3 | stale 0 | rejected 0", "Last reply: 1m", "Health: unknown"} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatal(out.String())
+		}
+	}
+}

@@ -97,8 +97,17 @@ func renderRuntime(out io.Writer, snap systemd.Snapshot, work miner.Observation)
 	if !work.RateAt.IsZero() && !work.RateAt.After(now) && now.Sub(work.RateAt) <= telemetry.FreshnessLimit {
 		rate = fmt.Sprintf("%.6g MH/s", work.RateHPS/1e6)
 	}
-	if err := status.Render(out, now, stages, work.WorkEvidence, nil); err != nil {
+	if err := status.Render(out, now, stages, work.WorkEvidence, work.Counts); err != nil {
 		return err
+	}
+	reply := "unknown"
+	if c := work.Counts; c != nil {
+		if _, err := fmt.Fprintf(out, "Run shares: accepted %d | stale %d | rejected %d\nSolved: %d\n", c.Accepted, c.Stale, c.Rejected, c.Solved); err != nil {
+			return err
+		}
+		if !work.LastReply.IsZero() && !work.LastReply.After(now) {
+			reply = now.Sub(work.LastReply).Truncate(time.Second).String() + " ago"
+		}
 	}
 	if _, err := fmt.Fprintf(out, "Service: %s\n", state); err != nil {
 		return err
@@ -110,6 +119,6 @@ func renderRuntime(out io.Writer, snap systemd.Snapshot, work miner.Observation)
 		}
 		name = name[74:]
 	}
-	_, err := fmt.Fprintf(out, "Unit: %s\nPool: %s\nShare difficulty: %s\nRoute: unknown\nProfile match: unknown\nHashrate: %s\nJob age: %s\nLast reply: unknown\n", name, pool, difficulty, rate, jobAge)
+	_, err := fmt.Fprintf(out, "Unit: %s\nPool: %s\nShare difficulty: %s\nRoute: unknown\nProfile match: unknown\nHashrate: %s\nJob age: %s\nLast reply: %s\n", name, pool, difficulty, rate, jobAge, reply)
 	return err
 }

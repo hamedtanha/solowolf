@@ -88,3 +88,35 @@ func TestObservedPoolAndDifficulty(t *testing.T) {
 		t.Fatal("unsafe endpoint or stale difficulty")
 	}
 }
+
+func TestInvocationReplies(t *testing.T) {
+	var w Observation
+	at := time.Unix(1000, 0)
+	for _, msg := range []string{
+		"1 Accepted 1 S0 R0 B0, 151.183 sec (401ms)",
+		"Stratum connection reset",
+		"Stratum connection established",
+		"Accepted 0 1 100.0%",
+	} {
+		w = applyMessage(w, msg, at)
+	}
+	if w.Counts == nil || w.Counts.Accepted != 1 {
+		t.Fatal(w)
+	}
+	for _, msg := range []string{
+		"2 Accepted 2 S0 R0 B0, 331.084 sec (183ms)",
+		"[2026-12-22 11:10:12] 3 Accepted 3 S0 R0 B0, 86.480 sec (204ms)",
+		"3 Accepted 3 S0 R0 B0, 86.480 sec (204ms)",
+		"4 A3 Stale 1 R0 B0, 1.000 sec (12ms)",
+		"5 A3 S1 Rejected 1 B0, 1.000 sec (13ms)",
+	} {
+		w = applyMessage(w, msg, at)
+	}
+	w = applyMessage(w, "Accepted 3 3 100.0%", at.Add(time.Minute))
+	if w.Counts.Accepted != 3 || w.Counts.Stale != 1 || w.Counts.Rejected != 1 || !w.LastReply.Equal(at) {
+		t.Fatal(w)
+	}
+	if _, ok := replyCounts("6 A3 S1 R1 BLOCK SOLVED 4, 1.000 sec (12ms)"); ok {
+		t.Fatal("invalid solved count")
+	}
+}
