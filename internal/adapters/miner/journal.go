@@ -23,25 +23,7 @@ type Observation struct {
 	pending    string
 }
 
-var endpoint = regexp.MustCompile(`^Stratum connect stratum\+(?:tcp|ssl|tcps)://([A-Za-z0-9._-]+):([0-9]{1,5})/?package miner
-
-import (
-	"bytes"
-	"context"
-	"encoding/hex"
-	"encoding/json"
-	"math"
-	"os/exec"
-	"regexp"
-	"strconv"
-	"strings"
-	"time"
-
-	"github.com/hamedtanha/solowolf/internal/service"
-	"github.com/hamedtanha/solowolf/internal/telemetry"
-)
-
-)
+var endpoint = regexp.MustCompile(`^Stratum connect stratum\+(?:tcp|ssl|tcps)://([A-Za-z0-9._-]+):([0-9]{1,5})/?$`)
 var diffLine = regexp.MustCompile(`^(?:New Stratum Diff |Diff: Net [^,]+, Stratum )([0-9.eE+-]+),`)
 
 // JournalWork scopes job and local rate evidence to one service invocation.
