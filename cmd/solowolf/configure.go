@@ -77,22 +77,51 @@ func editSettings(in io.Reader, out io.Writer, old config.Config) (config.Config
 			if next == old {
 				return old, false
 			}
-			reply, ok := ask(fmt.Sprintf("Direct TCP without TLS. Miner stays stopped.\nPool: %s -> %s\nWorker: %s -> %s\nCPU: %d%% -> %d%%\nAddress: %s -> %s\nType save to apply or Enter to cancel: ",
-				endpoint(old.Pool), endpoint(next.Pool), old.Worker, next.Worker, old.CPU.LimitPercent, next.CPU.LimitPercent, old.Wallet, next.Wallet))
+			var review strings.Builder
+			review.WriteString("\nChanges | Direct TCP without TLS. Miner stays stopped.\n")
+			if old.Pool != next.Pool {
+				fmt.Fprintf(&review, "Pool: %s -> %s\n", endpoint(old.Pool), endpoint(next.Pool))
+			}
+			if old.Worker != next.Worker {
+				fmt.Fprintf(&review, "Worker: %s -> %s\n", old.Worker, next.Worker)
+			}
+			if old.CPU.LimitPercent != next.CPU.LimitPercent {
+				fmt.Fprintf(&review, "CPU: %d%% -> %d%%\n", old.CPU.LimitPercent, next.CPU.LimitPercent)
+			}
+			if old.Wallet != next.Wallet {
+				fmt.Fprintf(&review, "Address: %s -> %s\n", old.Wallet, next.Wallet)
+			}
+			reply, ok := ask(review.String() + "Type save to apply or Enter to cancel: ")
 			if ok && reply == "save" {
 				return next, true
 			}
 			return old, false
 		case "1":
-			v, ok := ask("1 SoloLuck, 2 Solo CKPool, or enter host:port: ")
+			luck := config.Pool{Host: "stratum.sololuck.io", Port: 3335}
+			ck := config.Pool{Host: "stratum.ckpool.org", Port: 3333}
+			current := func(pool config.Pool) string {
+				if next.Pool == pool {
+					return " (current)"
+				}
+				return ""
+			}
+			v, ok := ask(fmt.Sprintf("\n1 SoloLuck%s\n2 Solo CKPool%s\n3 Custom pool\nEnter keeps %s. Select 1-3 or type host:port: ", current(luck), current(ck), endpoint(next.Pool)))
 			if !ok {
 				return old, false
 			}
+			if v == "3" {
+				v, ok = ask("Custom host:port (Enter to keep current): ")
+				if !ok {
+					return old, false
+				}
+			}
 			switch v {
+			case "":
+				continue
 			case "1":
-				c.Pool = config.Pool{Host: "stratum.sololuck.io", Port: 3335}
+				c.Pool = luck
 			case "2":
-				c.Pool = config.Pool{Host: "stratum.ckpool.org", Port: 3333}
+				c.Pool = ck
 			default:
 				host, port, err := net.SplitHostPort(v)
 				if err != nil || strings.ContainsAny(host, "%$") {
