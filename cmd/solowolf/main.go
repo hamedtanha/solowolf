@@ -20,6 +20,9 @@ func main() {
 }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) > 0 && args[0] == "autostart" {
+		return autostart(args[1:], os.Stdin, out, errOut)
+	}
 	if len(args) == 1 {
 		switch args[0] {
 		case "configure":
@@ -58,7 +61,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 
 	if len(args) != 2 || args[0] != "replay-status" {
-		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | configure | provision | start | stop | restart | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
+		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | autostart <on|off|status> | configure | provision | start | stop | restart | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
 	if _, err := os.Stat(args[1]); err != nil {

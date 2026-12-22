@@ -20,7 +20,7 @@ func stoppedIdentity(path string) (service.Identity, error) {
 	if err != nil {
 		return service.Identity{}, err
 	}
-	if s.ID != minerUnit || s.FragmentPath != path || s.DropInPaths != "" || s.UnitFileState != "static" {
+	if s.ID != minerUnit || s.FragmentPath != path || s.DropInPaths != "" || (s.UnitFileState != "static" && s.UnitFileState != "enabled") {
 		return service.Identity{}, service.ErrNotManaged
 	}
 	if s.Runtime() != service.Stopped {
@@ -52,6 +52,9 @@ func UpdateSettings(root string, old, next config.Config, render func(config.Con
 	unit := filepath.Join(root, "systemd", "user", minerUnit)
 	if current, err := configstore.Load(cfg); err != nil || current != old {
 		return service.ErrPlanChanged
+	}
+	if err := verifyLink(unit, old.Autostart); err != nil {
+		return err
 	}
 	r, err := ownershipstore.Load(record)
 	if err != nil {
