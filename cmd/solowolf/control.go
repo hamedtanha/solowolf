@@ -39,6 +39,9 @@ func controlCurrent(command string, in io.Reader, out, errOut io.Writer) int {
 			if command == "stop" {
 				return "stop-unit-only", nil
 			}
+			if err := checkInstalled(root); err != nil {
+				return "", err
+			}
 			c, err := configstore.Load(filepath.Join(dir, "config.json"))
 			if err != nil {
 				return "", errors.New("cannot verify user settings")
@@ -56,7 +59,7 @@ func controlCurrent(command string, in io.Reader, out, errOut io.Writer) int {
 func controlPrompt(ctrl runtimeController, action service.Action, in io.Reader, out, errOut io.Writer) int {
 	p, err := ctrl.Preview(action)
 	if errors.Is(err, os.ErrNotExist) {
-		fmt.Fprintln(errOut, "Managed user service files missing. Setup saves settings only. No service changes made.")
+		fmt.Fprintln(errOut, "Managed user service files missing. Run solowolf provision after setup. No service changes made.")
 		return 1
 	}
 	if err != nil {
