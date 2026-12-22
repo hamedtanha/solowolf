@@ -112,3 +112,7 @@ func inspectUnit(unit, scope string) (Snapshot, error) {
 
 	return ParseSnapshot(string(raw))
 }
+
+func InspectUserMiner() (Snapshot, error) {
+	return inspectUnit(minerUnit, "--user")
+}

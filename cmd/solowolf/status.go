@@ -29,6 +29,16 @@ func currentStatus(args []string, out, errOut io.Writer) int {
 }
 
 func showStatus(args []string, out, errOut io.Writer, render func(io.Writer, systemd.Snapshot, miner.Observation) error) int {
+	if len(args) == 0 || args[0] == "solowolf-miner.service" {
+		snap, err := systemd.InspectUserMiner()
+		if err == nil && snap.LoadState == "loaded" && snap.ID == "solowolf-miner.service" {
+			return renderSnapshot(out, errOut, snap, miner.UserJournalWork, render)
+		}
+		if len(args) != 0 {
+			fmt.Fprintln(errOut, "User miner unavailable. Check your login and solowolf provision.")
+			return 1
+		}
+	}
 	var unit string
 	if len(args) == 1 {
 		unit = args[0]
@@ -58,9 +68,13 @@ func showStatus(args []string, out, errOut io.Writer, render func(io.Writer, sys
 		fmt.Fprintln(errOut, "service unavailable or alias, specify the loaded unit ID")
 		return 1
 	}
+	return renderSnapshot(out, errOut, snap, miner.JournalWork, render)
+}
+
+func renderSnapshot(out, errOut io.Writer, snap systemd.Snapshot, read func(string, string) miner.Observation, render func(io.Writer, systemd.Snapshot, miner.Observation) error) int {
 	var work miner.Observation
 	if snap.Runtime() == service.Running {
-		work = miner.JournalWork(snap.ID, snap.InvocationID)
+		work = read(snap.ID, snap.InvocationID)
 	}
 	if err := render(out, snap, work); err != nil {
 		fmt.Fprintln(errOut, err)
