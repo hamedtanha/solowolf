@@ -20,6 +20,12 @@ func main() {
 }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) == 1 {
+		switch args[0] {
+		case "start", "stop", "restart":
+			return controlCurrent(args[0], os.Stdin, out, errOut)
+		}
+	}
 	if len(args) == 1 && (args[0] == "setup" || args[0] == "plan" || args[0] == "benchmark") {
 		root, err := os.UserConfigDir()
 		if err != nil {
@@ -48,7 +54,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 
 	if len(args) != 2 || args[0] != "replay-status" {
-		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
+		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | start | stop | restart | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
 	if _, err := os.Stat(args[1]); err != nil {
