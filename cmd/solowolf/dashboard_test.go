@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"strings"
 	"testing"
@@ -12,9 +13,9 @@ import (
 )
 
 func TestWatch(t *testing.T) {
-	for input, want := range map[string]int{"Q\n": 1, "invalid\nخروج\n": 1, "r\nq\n": 2, "تازه\nquit\n": 2, "": 1} {
+	for input, want := range map[string]int{"Q": 1, "سلامq": 1, "خروج\n": 1, "تازه\nq": 2, "\x1b[Arq": 2, "rq": 2, "\nq": 2, "h\x1bq": 2, "\x1b": 1, "": 1} {
 		n := 0
-		if watch(strings.NewReader(input), io.Discard, nil, func(io.Writer) { n++ }) != 0 || n != want {
+		if watch(context.Background(), strings.NewReader(input), io.Discard, nil, func(io.Writer) { n++ }) != 0 || n != want {
 			t.Fatalf("%q: %d draws", input, n)
 		}
 	}
