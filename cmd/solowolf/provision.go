@@ -15,6 +15,7 @@ import (
 	"github.com/hamedtanha/solowolf/internal/adapters/host"
 	"github.com/hamedtanha/solowolf/internal/adapters/miner"
 	"github.com/hamedtanha/solowolf/internal/adapters/systemd"
+	"github.com/hamedtanha/solowolf/internal/config"
 )
 
 func unitData(binary string, p miner.Plan) []byte {
@@ -27,6 +28,10 @@ func renderMiner(root string, out io.Writer) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("cannot verify settings, check solowolf setup")
 	}
+	return renderSettings(c, out)
+}
+
+func renderSettings(c config.Config, out io.Writer) ([]byte, error) {
 	r := host.ProbeCurrentCPU()
 	if _, ok := r.EffectiveCPUs(); !ok {
 		return nil, errors.New("unknown CPU capacity")

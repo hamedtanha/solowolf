@@ -22,6 +22,8 @@ func main() {
 func run(args []string, out, errOut io.Writer) int {
 	if len(args) == 1 {
 		switch args[0] {
+		case "configure":
+			return configure(os.Stdin, out, errOut)
 		case "provision":
 			return provision(os.Stdin, out, errOut)
 		case "start", "stop", "restart":
@@ -56,7 +58,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 
 	if len(args) != 2 || args[0] != "replay-status" {
-		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | provision | start | stop | restart | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
+		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | configure | provision | start | stop | restart | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
 	if _, err := os.Stat(args[1]); err != nil {
