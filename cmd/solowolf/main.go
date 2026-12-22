@@ -20,11 +20,14 @@ func main() {
 }
 
 func run(args []string, out, errOut io.Writer) int {
-	if len(args) == 1 && args[0] == "setup" {
+	if len(args) == 1 && (args[0] == "setup" || args[0] == "plan") {
 		root, err := os.UserConfigDir()
 		if err != nil {
 			fmt.Fprintln(errOut, "User configuration directory unavailable.")
 			return 1
+		}
+		if args[0] == "plan" {
+			return previewPlan(root, out, errOut)
 		}
 		return setup(os.Stdin, out, errOut, root)
 	}
@@ -42,7 +45,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 
 	if len(args) != 2 || args[0] != "replay-status" {
-		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
+		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
 	if _, err := os.Stat(args[1]); err != nil {
