@@ -82,6 +82,10 @@ func ParseSnapshot(raw string) (Snapshot, error) {
 
 // Inspect reads service properties without modifying the unit.
 func Inspect(unit string) (Snapshot, error) {
+	return inspectUnit(unit, "--system")
+}
+
+func inspectUnit(unit, scope string) (Snapshot, error) {
 	if !service.ValidUnitID(unit) {
 		return Snapshot{}, fmt.Errorf("invalid service unit")
 	}
@@ -93,7 +97,7 @@ func Inspect(unit string) (Snapshot, error) {
 
 	raw, err := exec.CommandContext(
 		ctx,
-		"systemctl",
+		"systemctl", scope,
 		"--no-pager",
 		"show",
 		"--all",
