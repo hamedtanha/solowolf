@@ -21,7 +21,7 @@ func TestRuntimeStatus(t *testing.T) {
 	}{
 		{"active", "running", 42, "running", "unknown"},
 		{"active", "running", 0, "unknown", "unknown"},
-		{"inactive", "dead", 0, "stopped", "failed"},
+		{"inactive", "dead", 0, "stopped", "stopped"},
 		{"failed", "failed", 0, "failed", "failed"},
 	} {
 		var out bytes.Buffer
@@ -94,6 +94,17 @@ func TestRunShares(t *testing.T) {
 	}
 }
 
+func TestStoppedDashboard(t *testing.T) {
+	s := systemd.Snapshot{LoadState: "loaded", ActiveState: "inactive", SubState: "dead"}
+	var out bytes.Buffer
+	if err := renderView(&out, s, miner.Observation{}, true); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "idle (process)") || strings.Contains(out.String(), "failed") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestSampleStatusRechecksInvocation(t *testing.T) {
 	now := time.Unix(1000, 0)
 	running := systemd.Snapshot{ID: "test.service", LoadState: "loaded", ActiveState: "active", SubState: "running", MainPID: 42, InvocationID: "first"}
@@ -154,5 +165,29 @@ func TestSampleStatusRechecksInvocation(t *testing.T) {
 				t.Fatalf("work: %+v", work)
 			}
 		})
+	}
+}
+
+func TestUserSnapshotRechecksInvocation(t *testing.T) {
+	before := systemd.Snapshot{ID: "solowolf-miner.service", LoadState: "loaded", ActiveState: "active", SubState: "running", MainPID: 42, InvocationID: "first"}
+	after := before
+	after.InvocationID = "second"
+	var out, stderr bytes.Buffer
+	reads, journals := 0, 0
+	rc := renderSnapshot(&out, &stderr, before, func(unit string) (systemd.Snapshot, error) {
+		reads++
+		if unit != before.ID {
+			t.Fatal(unit)
+		}
+		return after, nil
+	}, func(unit, invocation string) miner.Observation {
+		journals++
+		if unit != before.ID || invocation != before.InvocationID {
+			t.Fatal(unit, invocation)
+		}
+		return miner.Observation{Counts: &telemetry.Counts{Accepted: 1}}
+	}, renderRuntime)
+	if rc != 0 || reads != 1 || journals != 1 || !strings.Contains(out.String(), "Resolved: unknown") {
+		t.Fatalf("rc=%d reads=%d journals=%d output=%q error=%q", rc, reads, journals, out.String(), stderr.String())
 	}
 }

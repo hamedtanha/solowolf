@@ -20,6 +20,19 @@ func main() {
 }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) > 0 && args[0] == "autostart" {
+		return autostart(args[1:], os.Stdin, out, errOut)
+	}
+	if len(args) == 1 {
+		switch args[0] {
+		case "configure":
+			return configure(os.Stdin, out, errOut)
+		case "provision":
+			return provision(os.Stdin, out, errOut)
+		case "start", "stop", "restart":
+			return controlCurrent(args[0], os.Stdin, out, errOut)
+		}
+	}
 	if len(args) == 1 && (args[0] == "setup" || args[0] == "plan" || args[0] == "benchmark") {
 		root, err := os.UserConfigDir()
 		if err != nil {
@@ -48,7 +61,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 
 	if len(args) != 2 || args[0] != "replay-status" {
-		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
+		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | autostart <on|off|status> | configure | provision | start | stop | restart | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
 	s, err := replaystore.LoadExisting(args[1])
