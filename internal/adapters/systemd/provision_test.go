@@ -4,8 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
-	"time"
 	"testing"
+	"time"
 )
 
 func TestPublishRefusesExistingUnit(t *testing.T) {
