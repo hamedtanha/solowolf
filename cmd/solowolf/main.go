@@ -20,6 +20,21 @@ func main() {
 }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) == 1 && (args[0] == "setup" || args[0] == "plan" || args[0] == "benchmark") {
+		root, err := os.UserConfigDir()
+		if err != nil {
+			fmt.Fprintln(errOut, "User configuration directory unavailable.")
+			return 1
+		}
+		if args[0] == "benchmark" {
+			return benchmark(root, out, errOut)
+		}
+		if args[0] == "plan" {
+			return previewPlan(root, out, errOut)
+		}
+		return setupCurrent(os.Stdin, out, errOut, root)
+	}
+
 	if len(args) > 0 && args[0] == "status" {
 		return currentStatus(args[1:], out, errOut)
 	}
@@ -33,7 +48,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 
 	if len(args) != 2 || args[0] != "replay-status" {
-		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
+		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
 	s, err := replaystore.LoadExisting(args[1])
