@@ -36,11 +36,7 @@ func run(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
-	if _, err := os.Stat(args[1]); err != nil {
-		fmt.Fprintln(errOut, "snapshot unavailable")
-		return 1
-	}
-	s, err := replaystore.Load(args[1])
+	s, err := replaystore.LoadExisting(args[1])
 	if err != nil {
 		fmt.Fprintln(errOut, "snapshot unreadable")
 		return 1
