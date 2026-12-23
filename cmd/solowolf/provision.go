@@ -2,13 +2,11 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"github.com/hamedtanha/solowolf/internal/adapters/configstore"
@@ -27,6 +25,9 @@ func renderMiner(root string, out io.Writer) ([]byte, error) {
 	c, err := configstore.Load(filepath.Join(root, "solowolf", "config.json"))
 	if err != nil {
 		return nil, errors.New("cannot verify settings, check solowolf setup")
+	}
+	if c.Autostart {
+		return nil, errors.New("provision requires autostart off; check recovery guidance")
 	}
 	return renderSettings(c, out)
 }
@@ -57,7 +58,7 @@ func renderSettings(c config.Config, out io.Writer) ([]byte, error) {
 
 func provision(in io.Reader, out, errOut io.Writer) int {
 	root, err := os.UserConfigDir()
-	if err != nil || runtime.GOOS != "linux" || runtime.GOARCH != "amd64" || os.Geteuid() == 0 {
+	if err != nil || !userMutationAllowed(false) {
 		fmt.Fprintln(errOut, "Use your regular Linux amd64 login without sudo.")
 		return 1
 	}
@@ -82,14 +83,17 @@ func provision(in io.Reader, out, errOut io.Writer) int {
 	return 0
 }
 
-func checkInstalled(root string) error {
-	want, err := renderMiner(root, io.Discard)
+func checkedSettings(root string) (config.Config, error) {
+	c, err := configstore.Load(filepath.Join(root, "solowolf", "config.json"))
 	if err != nil {
-		return err
+		return config.Config{}, errors.New("cannot verify user settings")
 	}
-	got, err := os.ReadFile(filepath.Join(root, "systemd", "user", "solowolf-miner.service"))
-	if err != nil || !bytes.Equal(got, want) {
-		return errors.New("installed service differs from current plan")
+	want, err := renderSettings(c, io.Discard)
+	if err != nil {
+		return config.Config{}, err
 	}
-	return nil
+	if err := systemd.VerifyInstalledUnit(root, want, c.Autostart); err != nil {
+		return config.Config{}, err
+	}
+	return c, nil
 }

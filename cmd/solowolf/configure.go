@@ -7,7 +7,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -19,13 +18,17 @@ import (
 
 func configure(in io.Reader, out, errOut io.Writer) int {
 	root, err := os.UserConfigDir()
-	if runtime.GOOS != "linux" || os.Geteuid() == 0 || err != nil {
-		fmt.Fprintln(errOut, "Use your regular Linux login without sudo.")
+	if !userMutationAllowed(false) || err != nil {
+		fmt.Fprintln(errOut, "Use your regular Linux amd64 login without sudo.")
 		return 1
 	}
 	old, err := configstore.Load(filepath.Join(root, "solowolf", "config.json"))
 	if err != nil {
 		fmt.Fprintln(errOut, "Settings unavailable. For first use run solowolf setup.")
+		return 1
+	}
+	if old.Autostart {
+		fmt.Fprintln(errOut, "Turn off autostart with solowolf autostart off before editing settings. No changes made.")
 		return 1
 	}
 	s, err := systemd.InspectUserMiner()

@@ -38,6 +38,20 @@ func absent() error {
 	return nil
 }
 
+// VerifyInstalledUnit compares a bounded, opened regular file to the current plan.
+// A mismatched autostart state also prevents a new start or restart.
+func VerifyInstalledUnit(root string, want []byte, autostart bool) error {
+	if !filepath.IsAbs(root) {
+		return service.ErrTransition
+	}
+	unit := filepath.Join(root, "systemd", "user", minerUnit)
+	got, err := readConfig(unit)
+	if err != nil || !bytes.Equal(got, want) {
+		return errors.New("installed service differs from current plan")
+	}
+	return verifyLink(unit, autostart)
+}
+
 // Provision publishes only a new, inactive unit under the same lock as Apply.
 func Provision(root string, preview []byte, render func() ([]byte, error)) error {
 	if os.Geteuid() == 0 || !filepath.IsAbs(root) || len(preview) == 0 || render == nil {
@@ -71,6 +85,9 @@ func Provision(root string, preview []byte, render func() ([]byte, error)) error
 		return err
 	}
 	path := filepath.Join(units, minerUnit)
+	if err := verifyLink(path, false); err != nil {
+		return err
+	}
 	return publishUnit(path, record, data)
 }
 

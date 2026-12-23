@@ -20,7 +20,7 @@ func stoppedIdentity(path string) (service.Identity, error) {
 	if err != nil {
 		return service.Identity{}, err
 	}
-	if s.ID != minerUnit || s.FragmentPath != path || s.DropInPaths != "" || (s.UnitFileState != "static" && s.UnitFileState != "enabled") {
+	if s.ID != minerUnit || s.FragmentPath != path || s.DropInPaths != "" || s.UnitFileState != "static" {
 		return service.Identity{}, service.ErrNotManaged
 	}
 	if s.Runtime() != service.Stopped {
@@ -30,9 +30,10 @@ func stoppedIdentity(path string) (service.Identity, error) {
 }
 
 // UpdateSettings only replaces the exact stopped unit and settings previewed.
+// Autostart must be off to prevent login from launching a partially updated unit.
 // The caller supplies the same renderer used for initial provisioning.
 func UpdateSettings(root string, old, next config.Config, render func(config.Config) ([]byte, error)) (result error) {
-	if os.Geteuid() == 0 || !filepath.IsAbs(root) || render == nil || next.Validate() != nil || old.Autostart != next.Autostart {
+	if os.Geteuid() == 0 || !filepath.IsAbs(root) || render == nil || next.Validate() != nil || old.Autostart || next.Autostart {
 		return service.ErrTransition
 	}
 	dir := filepath.Join(root, "solowolf")

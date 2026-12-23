@@ -1,6 +1,7 @@
 package systemd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/hamedtanha/solowolf/internal/adapters/configstore"
 	"github.com/hamedtanha/solowolf/internal/adapters/ownershipstore"
+	"github.com/hamedtanha/solowolf/internal/adapters/privatefile"
 	"github.com/hamedtanha/solowolf/internal/config"
 	"github.com/hamedtanha/solowolf/internal/service"
 )
@@ -103,6 +105,9 @@ func (s AutoState) Apply(on, confirmed bool) (result error) {
 		return service.ErrTransition
 	}
 	dir := filepath.Join(s.root, "solowolf")
+	if err := privatefile.CheckDir(dir); err != nil {
+		return err
+	}
 	d, err := os.Open(dir)
 	if err != nil {
 		return err
@@ -120,17 +125,10 @@ func (s AutoState) Apply(on, confirmed bool) (result error) {
 	next.Autostart = on
 	oldData, _ := json.Marshal(s.settings)
 	newData, _ := json.Marshal(next)
-	if err := setLink(unit, on); err != nil {
-		return err
-	}
-	done, err := replaceExpected(dir, cfg, oldData, newData)
+	undo, err := changeAutoFiles(dir, unit, cfg, oldData, newData, on)
 	defer func() {
 		if result != nil {
-			if done {
-				_, undo := replaceExpected(dir, cfg, newData, oldData)
-				result = errors.Join(result, undo)
-			}
-			result = errors.Join(result, setLink(unit, !on), manager("daemon-reload"))
+			result = errors.Join(result, undo(), manager("daemon-reload"))
 		}
 	}()
 	if err != nil {
@@ -145,4 +143,51 @@ func (s AutoState) Apply(on, confirmed bool) (result error) {
 		return service.ErrUnverified
 	}
 	return nil
+}
+
+// changeAutoFiles orders edits so an interrupted single step always leaves the
+// autostart link absent. Enabling publishes settings first; disabling removes
+// the link first. A mismatch requires explicit recovery, not an automatic start.
+func changeAutoFiles(dir, unit, cfg string, oldData, newData []byte, on bool) (func() error, error) {
+	var done, linked bool
+	undo := func() error {
+		// Undo enabling by removing the link before reverting settings.
+		if on && linked {
+			if err := setLink(unit, false); err != nil {
+				return err
+			}
+		}
+		if done {
+			if _, err := replaceExpected(dir, cfg, newData, oldData); err != nil {
+				return err
+			}
+		}
+		// Undo disabling only after settings have been restored.
+		if !on && linked {
+			current, err := readConfig(cfg)
+			if err != nil || !bytes.Equal(current, oldData) {
+				return service.ErrPlanChanged
+			}
+			return setLink(unit, true)
+		}
+		return nil
+	}
+	if !on {
+		if err := setLink(unit, false); err != nil {
+			return undo, err
+		}
+		linked = true
+	}
+	var err error
+	done, err = replaceExpected(dir, cfg, oldData, newData)
+	if err != nil {
+		return undo, err
+	}
+	if on {
+		if err := setLink(unit, true); err != nil {
+			return undo, err
+		}
+		linked = true
+	}
+	return undo, nil
 }

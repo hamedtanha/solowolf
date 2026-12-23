@@ -9,10 +9,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"runtime"
 
-	"github.com/hamedtanha/solowolf/internal/adapters/configstore"
 	"github.com/hamedtanha/solowolf/internal/adapters/systemd"
+	"github.com/hamedtanha/solowolf/internal/host"
 	"github.com/hamedtanha/solowolf/internal/service"
 )
 
@@ -21,9 +20,25 @@ type runtimeController interface {
 	Apply(service.ControlPlan, bool) error
 }
 
+// Allow stopping a verified managed service on any Linux architecture.
+func mutationAllowed(p host.Platform, uid int, stop bool) bool {
+	if uid == 0 || p.OS != "linux" {
+		return false
+	}
+	if stop {
+		return true
+	}
+	ok, _ := p.Compatibility()
+	return ok
+}
+
+func userMutationAllowed(stop bool) bool {
+	return mutationAllowed(host.CurrentPlatform(), os.Geteuid(), stop)
+}
+
 func controlCurrent(command string, in io.Reader, out, errOut io.Writer) int {
-	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
-		fmt.Fprintln(errOut, "Use your regular Linux login without sudo.")
+	if !userMutationAllowed(command == "stop") {
+		fmt.Fprintln(errOut, "Use your regular Linux amd64 login without sudo (stop is allowed on Linux).")
 		return 1
 	}
 	root, err := os.UserConfigDir()
@@ -39,12 +54,9 @@ func controlCurrent(command string, in io.Reader, out, errOut io.Writer) int {
 			if command == "stop" {
 				return "stop-unit-only", nil
 			}
-			if err := checkInstalled(root); err != nil {
-				return "", err
-			}
-			c, err := configstore.Load(filepath.Join(dir, "config.json"))
+			c, err := checkedSettings(root)
 			if err != nil {
-				return "", errors.New("cannot verify user settings")
+				return "", err
 			}
 			data, err := json.Marshal(c)
 			if err != nil {

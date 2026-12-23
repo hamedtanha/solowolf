@@ -30,8 +30,8 @@ func autostart(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 2
 	}
 	root, err := os.UserConfigDir()
-	if err != nil || runtime.GOOS != "linux" || os.Geteuid() == 0 {
-		fmt.Fprintln(errOut, "Use your regular Linux login without sudo.")
+	if err != nil || runtime.GOOS != "linux" || os.Geteuid() == 0 || (args[0] != "status" && !userMutationAllowed(false)) {
+		fmt.Fprintln(errOut, "Use your regular Linux amd64 login without sudo (status is read-only on Linux).")
 		return 1
 	}
 	s, err := systemd.ReadAuto(root)
@@ -46,7 +46,7 @@ func autostart(args []string, in io.Reader, out, errOut io.Writer) int {
 		return 0
 	}
 	if on {
-		if err := checkInstalled(root); err != nil {
+		if _, err := checkedSettings(root); err != nil {
 			fmt.Fprintln(errOut, err)
 			return 1
 		}

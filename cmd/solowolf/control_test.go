@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hamedtanha/solowolf/internal/host"
 	"github.com/hamedtanha/solowolf/internal/service"
 )
 
@@ -74,6 +75,27 @@ func TestControlCLI(t *testing.T) {
 		}
 		if run([]string{string(a), "ssh.service"}, io.Discard, io.Discard) != 2 {
 			t.Fatal("accepted explicit target")
+		}
+	}
+}
+
+func TestMutationPlatform(t *testing.T) {
+	for _, tc := range []struct {
+		os   string
+		arch string
+		uid  int
+		stop bool
+		want bool
+	}{
+		{"linux", "amd64", 1000, false, true},
+		{"linux", "arm64", 1000, false, false},
+		{"linux", "arm64", 1000, true, true},
+		{"linux", "amd64", 0, true, false},
+		{"linux", "amd64", 0, false, false},
+		{"darwin", "amd64", 1000, true, false},
+	} {
+		if got := mutationAllowed(host.Platform{OS: tc.os, Arch: tc.arch}, tc.uid, tc.stop); got != tc.want {
+			t.Fatalf("%+v: got %v", tc, got)
 		}
 	}
 }
