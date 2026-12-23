@@ -32,7 +32,7 @@ func run(args []string, out, errOut io.Writer) int {
 		if args[0] == "plan" {
 			return previewPlan(root, out, errOut)
 		}
-		return setup(os.Stdin, out, errOut, root)
+		return setupCurrent(os.Stdin, out, errOut, root)
 	}
 
 	if len(args) > 0 && args[0] == "status" {
