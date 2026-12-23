@@ -10,7 +10,7 @@ import (
 	"github.com/hamedtanha/solowolf/internal/telemetry"
 )
 
-func Render(w io.Writer, now time.Time, stages connection.Stages, work telemetry.WorkEvidence, counts telemetry.Counts) error {
+func Assess(now time.Time, stages connection.Stages, work telemetry.WorkEvidence) (string, connection.Result, telemetry.Freshness) {
 	link := connection.Assess(stages)
 	fresh := telemetry.AssessWork(now, work)
 	health := "unknown"
@@ -22,10 +22,18 @@ func Render(w io.Writer, now time.Time, stages connection.Stages, work telemetry
 	case link.Status == connection.OK && fresh == telemetry.Fresh:
 		health = "healthy"
 	}
-	acceptance := "unknown"
-	if rate, ok := counts.Acceptance(); ok {
-		acceptance = fmt.Sprintf("%.1f%%", rate*100)
+	return health, link, fresh
+}
+
+func Render(w io.Writer, now time.Time, stages connection.Stages, work telemetry.WorkEvidence, counts *telemetry.Counts) error {
+	health, link, fresh := Assess(now, stages, work)
+	resolved, acceptance := "unknown", "unknown"
+	if counts != nil {
+		resolved = fmt.Sprint(counts.Resolved())
+		if rate, ok := counts.Acceptance(); ok {
+			acceptance = fmt.Sprintf("%.1f%%", rate*100)
+		}
 	}
-	_, err := fmt.Fprintf(w, "SoloWolf | status\nHealth: %s\nConnection: %s (%s)\nWork: %s\nResolved: %d | Acceptance: %s\n", health, link.Status, link.Stage, fresh, counts.Resolved(), acceptance)
+	_, err := fmt.Fprintf(w, "SoloWolf | status\nHealth: %s\nConnection: %s (%s)\nWork: %s\nResolved: %s | Acceptance: %s\n", health, link.Status, link.Stage, fresh, resolved, acceptance)
 	return err
 }

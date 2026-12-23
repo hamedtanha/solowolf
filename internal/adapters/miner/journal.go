@@ -1,0 +1,149 @@
+package miner
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"encoding/json"
+	"math"
+	"os/exec"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/hamedtanha/solowolf/internal/service"
+	"github.com/hamedtanha/solowolf/internal/telemetry"
+)
+
+type Observation struct {
+	telemetry.WorkEvidence
+	Pool       string
+	Difficulty float64
+	pending    string
+	Counts     *telemetry.Counts
+	LastReply  time.Time
+}
+
+var endpoint = regexp.MustCompile(`^Stratum connect stratum\+(?:tcp|ssl|tcps)://([A-Za-z0-9._-]+):([0-9]{1,5})/?$`)
+var diffLine = regexp.MustCompile(`^(?:New Stratum Diff |Diff: Net [^,]+, Stratum )([0-9.eE+-]+),`)
+
+// JournalWork scopes job and local rate evidence to one service invocation.
+func JournalWork(unit, invocation string) Observation {
+	id, err := hex.DecodeString(invocation)
+	if !service.ValidUnitID(unit) || err != nil || len(id) != 16 || invocation == "00000000000000000000000000000000" {
+		return Observation{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	raw, err := exec.CommandContext(ctx, "journalctl", "--quiet", "--no-pager", "-b", "-n", "256", "-o", "json",
+		"--output-fields=MESSAGE,_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID",
+		"_SYSTEMD_UNIT="+unit, "_SYSTEMD_INVOCATION_ID="+invocation).Output()
+	if err != nil {
+		return Observation{}
+	}
+	return latestWork(raw, unit, invocation, time.Now())
+}
+
+func latestWork(raw []byte, unit, invocation string, now time.Time) Observation {
+	lines := bytes.Split(raw, []byte("\n"))
+	var work Observation
+	for _, line := range lines {
+		var row struct {
+			Message string `json:"MESSAGE"`
+			Unit    string `json:"_SYSTEMD_UNIT"`
+			Run     string `json:"_SYSTEMD_INVOCATION_ID"`
+			Micros  string `json:"__REALTIME_TIMESTAMP"`
+		}
+		if json.Unmarshal(line, &row) != nil || row.Unit != unit || row.Run != invocation {
+			continue
+		}
+		us, err := strconv.ParseInt(row.Micros, 10, 64)
+		at := time.UnixMicro(us)
+		if err != nil || us <= 0 || at.After(now) {
+			continue
+		}
+		for _, message := range strings.Split(row.Message, "\n") {
+			work = applyMessage(work, message, at)
+		}
+	}
+	if work.Counts == nil && work.JobAt.IsZero() && now.Sub(work.RateAt) > telemetry.FreshnessLimit {
+		return Observation{}
+	}
+	work.SnapshotAt = now
+	return work
+}
+
+var (
+	logTime = regexp.MustCompile(`^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]\s+`)
+	jobLine = regexp.MustCompile(`^(New Stratum Diff [^,]+, Block \d+, Tx \d+|New (Work: Block|Block) \d+, Tx \d+, Netdiff [^,]+), Job \S+$`)
+	ttfLine = regexp.MustCompile(`^TTF @ ([0-9]+(?:\.[0-9]+)?) ([kMGT]?)h/s: Block \S+, Share \S+$`)
+	reset   = regexp.MustCompile(`^(Stratum (connect |connection (reset|failed|timeout|established)|authentication failed)|stratum_recv_line (failed|timed out)|\.\.\.retry after |workio thread dead)`)
+)
+
+func applyMessage(w Observation, message string, at time.Time) Observation {
+	msg := logTime.ReplaceAllString(strings.TrimSpace(message), "")
+	// The miner's cumulative counters span reconnects within this invocation.
+	if counts, ok := replyCounts(msg); ok {
+		w.Counts, w.LastReply = &counts, at
+		return w
+	}
+	cleared := Observation{Counts: w.Counts, LastReply: w.LastReply}
+	switch {
+	case strings.HasPrefix(msg, "Stratum connect "):
+		m := endpoint.FindStringSubmatch(msg)
+		if m != nil && len(m[1]) <= 65 {
+			if port, err := strconv.ParseUint(m[2], 10, 16); err == nil && port > 0 {
+				cleared.pending = m[1] + ":" + m[2]
+			}
+		}
+		return cleared
+	case msg == "Stratum connection established":
+		cleared.Pool = w.pending
+		return cleared
+	case reset.MatchString(msg):
+		return cleared
+	case jobLine.MatchString(msg):
+		w.JobAt = at
+		w.Difficulty = 0
+	default:
+		if m := ttfLine.FindStringSubmatch(msg); m != nil {
+			// Only the leading local rate, never network rate or estimated times.
+			msg = "Total: " + m[1] + " " + m[2] + "H/s"
+		}
+		if hps, ok := ParseHashrate(msg); ok {
+			w.RateAt, w.RateHPS = at, hps
+		}
+	}
+	if m := diffLine.FindStringSubmatch(msg); m != nil && !w.JobAt.IsZero() {
+		if diff, err := strconv.ParseFloat(m[1], 64); err == nil && diff > 0 && !math.IsInf(diff, 0) {
+			w.Difficulty = diff
+		}
+	}
+	return w
+}
+
+var replyLine = regexp.MustCompile(`^\x07?\d+ (Accepted |A)(\d+) (Stale |S)(\d+) (Rejected |R)(\d+) (BLOCK SOLVED |B)(\d+), [0-9]+\.[0-9]+ sec \([0-9]+ms\)$`)
+
+func replyCounts(msg string) (telemetry.Counts, bool) {
+	m := replyLine.FindStringSubmatch(msg)
+	if m == nil {
+		return telemetry.Counts{}, false
+	}
+	var c telemetry.Counts
+	labels := 0
+	for i, field := range []*uint64{&c.Accepted, &c.Stale, &c.Rejected, &c.Solved} {
+		n, err := strconv.ParseUint(m[2*i+2], 10, 32)
+		if err != nil {
+			return telemetry.Counts{}, false
+		}
+		if len(m[2*i+1]) > 1 {
+			if n == 0 {
+				return telemetry.Counts{}, false
+			}
+			labels++
+		}
+		*field = n
+	}
+	return c, labels == 1 && c.Solved <= c.Accepted
+}

@@ -12,6 +12,7 @@ import (
 )
 
 type Snapshot struct {
+	InvocationID     string
 	ID               string
 	LoadState        string
 	ActiveState      string
@@ -66,6 +67,7 @@ func ParseSnapshot(raw string) (Snapshot, error) {
 	}
 
 	return Snapshot{
+		InvocationID:     values["InvocationID"],
 		ID:               values["Id"],
 		LoadState:        values["LoadState"],
 		ActiveState:      values["ActiveState"],
@@ -95,7 +97,7 @@ func Inspect(unit string) (Snapshot, error) {
 		"--no-pager",
 		"show",
 		"--all",
-		"--property=Id,LoadState,ActiveState,SubState,MainPID,UnitFileState,FragmentPath,DropInPaths,NeedDaemonReload",
+		"--property=Id,LoadState,ActiveState,SubState,MainPID,UnitFileState,FragmentPath,DropInPaths,NeedDaemonReload,InvocationID",
 		"--",
 		unit,
 	).Output()

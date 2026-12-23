@@ -9,10 +9,21 @@ import (
 )
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	args := os.Args[1:]
+	if len(args) == 0 || args[0] == "dashboard" {
+		if len(args) > 0 {
+			args = args[1:]
+		}
+		os.Exit(dashboard(args, os.Stdin, os.Stdout, os.Stderr))
+	}
+	os.Exit(run(args, os.Stdout, os.Stderr))
 }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) > 0 && args[0] == "status" {
+		return currentStatus(args[1:], out, errOut)
+	}
+
 	if len(args) == 2 && args[0] == "adopt" {
 		return adoptCurrent(args[1], os.Stdin, out, errOut)
 	}
@@ -22,7 +33,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 
 	if len(args) != 2 || args[0] != "replay-status" {
-		fmt.Fprintln(errOut, "usage: solowolf inspect | adopt <unit.service> | replay-status <offline-snapshot>")
+		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
 	s, err := replaystore.LoadExisting(args[1])
