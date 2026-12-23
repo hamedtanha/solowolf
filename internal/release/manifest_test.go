@@ -64,6 +64,7 @@ func TestVerifyManifest(t *testing.T) {
 }
 
 func TestAssessComponents(t *testing.T) {
+	compare := func(a, b string) (int, error) { return strings.Compare(a, b), nil }
 	m := fixture()
 	installed := m.Version
 	installed.Package = "0.1.0"
@@ -74,20 +75,20 @@ func TestAssessComponents(t *testing.T) {
 			x.EngineRevision = strings.Repeat("d", 40)
 			x.Changes = []Change{{Kind: "engine", Summary: "Engine update"}}
 		}
-		if got, err := Assess(installed, x, strings.Compare); err != nil || got != "update available" {
+		if got, err := Assess(installed, x, compare); err != nil || got != "update available" {
 			t.Fatal(got, err)
 		}
 	}
-	if got, err := Assess(m.Version, m, strings.Compare); err != nil || got != "up to date" {
+	if got, err := Assess(m.Version, m, compare); err != nil || got != "up to date" {
 		t.Fatal(got, err)
 	}
 	m.Package = "0.0.9"
-	if _, err := Assess(installed, m, strings.Compare); err == nil {
+	if _, err := Assess(installed, m, compare); err == nil {
 		t.Fatal("older signed manifest accepted")
 	}
 	m.Package = installed.Package
 	m.Engine = "26.2"
-	if _, err := Assess(installed, m, strings.Compare); err == nil {
+	if _, err := Assess(installed, m, compare); err == nil {
 		t.Fatal("same version with different engine accepted")
 	}
 }
