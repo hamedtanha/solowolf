@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -8,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/hamedtanha/solowolf/internal/adapters/configstore"
+	"github.com/hamedtanha/solowolf/internal/host"
 )
 
 func TestSetup(t *testing.T) {
@@ -37,5 +39,42 @@ func TestSetup(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(root, "solowolf")); !os.IsNotExist(err) {
 			t.Fatal("cancel created directory")
 		}
+	}
+}
+
+func TestSetupPlatformAndPrivilege(t *testing.T) {
+	const input = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4\n1\n\n\ny\n"
+	for _, tc := range []struct {
+		name     string
+		platform host.Platform
+		uid      int
+		allowed  bool
+	}{
+		{"supported", host.Platform{OS: "linux", Arch: "amd64"}, 1000, true},
+		{"root", host.Platform{OS: "linux", Arch: "amd64"}, 0, false},
+		{"unsupported OS", host.Platform{OS: "darwin", Arch: "amd64"}, 1000, false},
+		{"unsupported architecture", host.Platform{OS: "linux", Arch: "arm64"}, 1000, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			in := strings.NewReader(input)
+			var out, errOut bytes.Buffer
+			code := setupForPlatform(in, &out, &errOut, root, tc.platform, tc.uid)
+			if tc.allowed {
+				if code != 0 {
+					t.Fatalf("setup failed: %s", errOut.String())
+				}
+				if _, err := configstore.Load(filepath.Join(root, "solowolf", "config.json")); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+			if code != 1 || out.Len() != 0 || errOut.Len() == 0 || in.Len() != len(input) {
+				t.Fatalf("unexpected rejected setup: code=%d out=%q err=%q", code, out.String(), errOut.String())
+			}
+			if _, err := os.Lstat(filepath.Join(root, "solowolf")); !os.IsNotExist(err) {
+				t.Fatal("rejected setup created directory")
+			}
+		})
 	}
 }

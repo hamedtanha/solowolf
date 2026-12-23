@@ -69,7 +69,11 @@ func benchmarkRate(raw string) (float64, bool) {
 	for _, line := range strings.Split(raw, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "Benchmark:") || strings.HasPrefix(line, "[") && strings.Contains(line, "] Benchmark:") {
-			return miner.ParseHashrate(strings.Replace(line, "Benchmark:", "Total:", 1))
+			rate, ok := miner.ParseHashrate(strings.Replace(line, "Benchmark:", "Total:", 1))
+			if !ok || rate <= 0 {
+				return 0, false
+			}
+			return rate, true
 		}
 	}
 	return 0, false

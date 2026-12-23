@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/hamedtanha/solowolf/internal/config"
@@ -80,6 +81,13 @@ func TestPrivateAccess(t *testing.T) {
 	}
 	if _, err := Load(path + ".link"); err == nil {
 		t.Fatal("followed symlink")
+	}
+	fifo := path + ".fifo"
+	if err := syscall.Mkfifo(fifo, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(fifo); err == nil {
+		t.Fatal("accepted FIFO")
 	}
 	if err := os.Chmod(path, 0644); err != nil {
 		t.Fatal(err)

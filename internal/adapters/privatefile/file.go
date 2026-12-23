@@ -51,7 +51,8 @@ func Read(path string, limit int) ([]byte, error) {
 		return nil, ErrUnsafe
 	}
 
-	f, err := os.Open(path)
+	// Reject a substituted symlink and avoid blocking on a substituted FIFO.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +66,8 @@ func Read(path string, limit int) ([]byte, error) {
 	if !os.SameFile(info, opened) ||
 		!opened.Mode().IsRegular() ||
 		opened.Mode().Perm() != 0600 ||
-		!ownedByCurrentUser(opened) {
+		!ownedByCurrentUser(opened) ||
+		opened.Size() > int64(limit) {
 		return nil, ErrUnsafe
 	}
 

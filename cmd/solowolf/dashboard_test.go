@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/hamedtanha/solowolf/internal/adapters/miner"
@@ -33,5 +34,35 @@ func TestDashboardWidth(t *testing.T) {
 		if len(line) > 80 {
 			t.Fatal(line)
 		}
+	}
+}
+
+func TestWatchFragmentedEscapeSequences(t *testing.T) {
+	for _, input := range []string{"\x1b[Arq", "\x1bOHrq", "\x1b[1;5Rrq"} {
+		n := 0
+		reader := iotest.OneByteReader(strings.NewReader(input))
+		if watch(context.Background(), reader, io.Discard, nil, func(io.Writer) { n++ }) != 0 || n != 2 {
+			t.Fatalf("%q: %d draws", input, n)
+		}
+	}
+}
+
+func TestDashboardStandaloneEscape(t *testing.T) {
+	reader, writer := io.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	done := make(chan struct{})
+	defer close(done)
+	commands := dashboardCommands(reader, done)
+	if _, err := writer.Write([]byte{0x1b}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case key := <-commands:
+		if key != '\x1b' {
+			t.Fatalf("unexpected key: %q", key)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("standalone Escape was not dispatched")
 	}
 }

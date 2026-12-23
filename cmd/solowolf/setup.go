@@ -12,7 +12,25 @@ import (
 
 	"github.com/hamedtanha/solowolf/internal/adapters/configstore"
 	"github.com/hamedtanha/solowolf/internal/config"
+	"github.com/hamedtanha/solowolf/internal/host"
 )
+
+func setupCurrent(in io.Reader, out, errOut io.Writer, root string) int {
+	return setupForPlatform(in, out, errOut, root, host.CurrentPlatform(), os.Geteuid())
+}
+
+// setupForPlatform rejects unsupported deployments before prompting or writing.
+func setupForPlatform(in io.Reader, out, errOut io.Writer, root string, platform host.Platform, uid int) int {
+	if ok, reason := platform.Compatibility(); !ok {
+		fmt.Fprintln(errOut, reason)
+		return 1
+	}
+	if uid == 0 {
+		fmt.Fprintln(errOut, "Run setup from your regular login without sudo.")
+		return 1
+	}
+	return setup(in, out, errOut, root)
+}
 
 func setup(in io.Reader, out, errOut io.Writer, root string) int {
 	if !filepath.IsAbs(root) {

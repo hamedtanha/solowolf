@@ -45,7 +45,7 @@ func run(args []string, out, errOut io.Writer) int {
 		if args[0] == "plan" {
 			return previewPlan(root, out, errOut)
 		}
-		return setup(os.Stdin, out, errOut, root)
+		return setupCurrent(os.Stdin, out, errOut, root)
 	}
 
 	if len(args) > 0 && args[0] == "status" {
@@ -64,11 +64,7 @@ func run(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | autostart <on|off|status> | configure | provision | start | stop | restart | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
-	if _, err := os.Stat(args[1]); err != nil {
-		fmt.Fprintln(errOut, "snapshot unavailable")
-		return 1
-	}
-	s, err := replaystore.Load(args[1])
+	s, err := replaystore.LoadExisting(args[1])
 	if err != nil {
 		fmt.Fprintln(errOut, "snapshot unreadable")
 		return 1
