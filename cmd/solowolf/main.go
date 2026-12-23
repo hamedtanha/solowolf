@@ -1,0 +1,43 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/hamedtanha/solowolf/internal/adapters/replaystore"
+)
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, out, errOut io.Writer) int {
+	if len(args) == 2 && args[0] == "adopt" {
+		return adoptCurrent(args[1], os.Stdin, out, errOut)
+	}
+
+	if len(args) == 1 && args[0] == "inspect" {
+		return inspectCurrent(out)
+	}
+
+	if len(args) != 2 || args[0] != "replay-status" {
+		fmt.Fprintln(errOut, "usage: solowolf inspect | adopt <unit.service> | replay-status <offline-snapshot>")
+		return 2
+	}
+	s, err := replaystore.LoadExisting(args[1])
+	if err != nil {
+		fmt.Fprintln(errOut, "snapshot unreadable")
+		return 1
+	}
+	c := s.State.Total
+	fmt.Fprintln(out, "SoloWolf | offline replay")
+	fmt.Fprintf(out, "Resolved: %d | Accepted: %d | Rejected: %d | Stale: %d | Solved: %d\n", c.Resolved(), c.Accepted, c.Rejected, c.Stale, c.Solved)
+	if rate, ok := c.Acceptance(); ok {
+		fmt.Fprintf(out, "Acceptance: %.1f%%\n", rate*100)
+	} else {
+		fmt.Fprintln(out, "Acceptance: unknown")
+	}
+	fmt.Fprintf(out, "Unresolved: %d | Coverage gaps: %d\n", s.State.Unresolved, s.State.Gaps)
+	return 0
+}
