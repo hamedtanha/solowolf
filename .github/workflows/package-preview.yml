@@ -1,0 +1,98 @@
+name: Test package
+on:
+  pull_request:
+    paths:
+      - 'packaging/**'
+      - '.github/workflows/package-preview.yml'
+      - 'cmd/**/*.go'
+      - '.gitignore'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Debian package version
+        default: '0.1.0~dev4'
+        required: true
+        type: string
+      build_mode:
+        description: Package build mode
+        default: preview
+        required: true
+        type: choice
+        options:
+          - preview
+          - signed
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      PACKAGE_VERSION: ${{ inputs.version || '0.1.0~rc1' }}
+      SOLOWOLF_BUILD_MODE: ${{ inputs.build_mode || 'signed' }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential automake libssl-dev libcurl4-openssl-dev libjansson-dev libgmp-dev zlib1g-dev dpkg-dev file
+      - name: Build, install twice and remove CLI and miner
+        run: |
+          set -eu
+          go test -count=1 ./...
+          sh packaging/test-cpu-selector.sh
+          bash packaging/build-deb.sh "$PACKAGE_VERSION"
+          (cd dist && sha256sum -c SHA256SUMS)
+          sudo apt-get install -y --no-remove ./dist/solowolf-linux-amd64.deb
+          sudo dpkg -i dist/solowolf-linux-amd64.deb
+          test "$(command -v solowolf)" = /usr/bin/solowolf
+          go version -m /usr/bin/solowolf
+          solowolf version --json
+          python3 -c 'import json,subprocess; v=json.loads(subprocess.check_output(["solowolf","version","--json"])); assert v["package_version"]==__import__("os").environ["PACKAGE_VERSION"] and v["engine_version"]=="26.1"'
+          if [ "$SOLOWOLF_BUILD_MODE" = preview ]; then
+            result=0
+            solowolf update check || result=$?
+            test "$result" = 1
+          fi
+          test "$(dpkg-query -W -f='${Installed-Size}' solowolf)" -gt 0
+          /usr/lib/solowolf/cpuminer-sse2 --version > /tmp/solowolf-baseline-version.log 2>&1
+          cat /tmp/solowolf-baseline-version.log
+          grep -E 'SW features:.*SSE2' /tmp/solowolf-baseline-version.log
+          /usr/lib/solowolf/cpuminer --version > /tmp/solowolf-selected-version.log 2>&1
+          cat /tmp/solowolf-selected-version.log
+          if awk -f /usr/lib/solowolf/cpu-avx2.awk /proc/cpuinfo; then
+            grep -E 'SW features:.*AVX2.*AES' /tmp/solowolf-selected-version.log
+          else
+            grep -E 'SW features:.*SSE2' /tmp/solowolf-selected-version.log
+          fi
+          timeout 45 /usr/lib/solowolf/cpuminer-sse2 -a sha256d -t 1 --benchmark --time-limit=10 --no-color > /tmp/solowolf-baseline-benchmark.log 2>&1
+          cat /tmp/solowolf-baseline-benchmark.log
+          grep -F 'Benchmark:' /tmp/solowolf-baseline-benchmark.log
+          timeout 45 /usr/lib/solowolf/cpuminer -a sha256d -t 1 --benchmark --time-limit=10 --no-color > /tmp/solowolf-miner-benchmark.log 2>&1
+          cat /tmp/solowolf-miner-benchmark.log
+          grep -F 'Benchmark:' /tmp/solowolf-miner-benchmark.log
+          test -f /usr/share/doc/solowolf/cpuminer-opt-COPYING
+          result=0
+          solowolf unknown-command || result=$?
+          test "$result" = 2
+          sudo dpkg -r solowolf
+          test ! -e /usr/bin/solowolf
+          test ! -e /usr/lib/solowolf/cpuminer
+          test ! -e /usr/lib/solowolf/cpuminer-sse2
+          test ! -e /usr/lib/solowolf/cpuminer-avx2
+          test ! -e /usr/lib/solowolf/cpu-avx2.awk
+      - name: Retain private candidate and corresponding source
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: solowolf-private-amd64-${{ env.PACKAGE_VERSION }}-${{ env.SOLOWOLF_BUILD_MODE }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
