@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -83,6 +84,11 @@ func TestFingerprintInvalidInput(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	fifo := filepath.Join(dir, "fifo.conf")
+	if err := syscall.Mkfifo(fifo, 0600); err != nil {
+		t.Fatal(err)
+	}
+
 	large := filepath.Join(dir, "large.conf")
 	writeConfig(t, large, strings.Repeat("x", maxConfigSize+1))
 
@@ -96,6 +102,7 @@ func TestFingerprintInvalidInput(t *testing.T) {
 		{"missing", filepath.Join(dir, "missing"), nil},
 		{"directory", dir, nil},
 		{"symlink", link, nil},
+		{"fifo", fifo, nil},
 		{"oversized", large, nil},
 		{"duplicate", fragment, []string{fragment}},
 		{"missing drop-in", fragment, []string{filepath.Join(dir, "missing.conf")}},

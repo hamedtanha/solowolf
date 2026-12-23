@@ -38,3 +38,13 @@ func TestOfflineStatus(t *testing.T) {
 		t.Fatalf("usage: code=%d", code)
 	}
 }
+
+func TestOfflineStatusRejectsInvalidSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	for _, path := range []string{dir, filepath.Join(dir, "missing")} {
+		var out, errOut bytes.Buffer
+		if code := run([]string{"replay-status", path}, &out, &errOut); code != 1 || out.Len() != 0 || errOut.Len() == 0 {
+			t.Fatalf("invalid snapshot: code=%d output=%q error=%q", code, out.String(), errOut.String())
+		}
+	}
+}
