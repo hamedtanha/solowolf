@@ -53,20 +53,40 @@ func showStatus(args []string, out, errOut io.Writer, render func(io.Writer, sys
 			return 1
 		}
 	}
-	snap, err := systemd.Inspect(unit)
-	if err != nil || snap.LoadState != "loaded" || snap.ID != unit {
-		fmt.Fprintln(errOut, "service unavailable or alias, specify the loaded unit ID")
+	snap, work, err := sampleStatus(unit, systemd.Inspect, miner.JournalWork)
+	if err != nil {
+		fmt.Fprintln(errOut, err)
 		return 1
-	}
-	var work miner.Observation
-	if snap.Runtime() == service.Running {
-		work = miner.JournalWork(snap.ID, snap.InvocationID)
 	}
 	if err := render(out, snap, work); err != nil {
 		fmt.Fprintln(errOut, err)
 		return 1
 	}
 	return 0
+}
+
+// sampleStatus rechecks the service after reading invocation-scoped evidence.
+func sampleStatus(unit string, inspect func(string) (systemd.Snapshot, error), journal func(string, string) miner.Observation) (systemd.Snapshot, miner.Observation, error) {
+	read := func() (systemd.Snapshot, error) {
+		snap, err := inspect(unit)
+		if err != nil || snap.LoadState != "loaded" || snap.ID != unit {
+			return systemd.Snapshot{}, fmt.Errorf("service unavailable or alias, specify the loaded unit ID")
+		}
+		return snap, nil
+	}
+	before, err := read()
+	if err != nil || before.Runtime() != service.Running {
+		return before, miner.Observation{}, err
+	}
+	work := journal(before.ID, before.InvocationID)
+	after, err := read()
+	if err != nil {
+		return systemd.Snapshot{}, miner.Observation{}, err
+	}
+	if before != after || after.InvocationID == "" {
+		work = miner.Observation{}
+	}
+	return after, work, nil
 }
 
 func renderRuntime(out io.Writer, snap systemd.Snapshot, work miner.Observation) error {

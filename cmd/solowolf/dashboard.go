@@ -60,37 +60,38 @@ func dashboard(args []string, in, out, stderr *os.File) int {
 	})
 }
 
-func watch(ctx context.Context, in io.Reader, out io.Writer, ticks <-chan time.Time, draw func(io.Writer)) int {
+// dashboardCommands separates terminal reads from Escape sequence decoding.
+func dashboardCommands(in io.Reader, done <-chan struct{}) <-chan rune {
+	raw := make(chan rune)
 	commands := make(chan rune)
-	done := make(chan struct{})
-	defer close(done)
 	go func() {
-		defer close(commands)
+		defer close(raw)
 		reader := bufio.NewReader(in)
-		var word string
 		for {
 			key, _, err := reader.ReadRune()
 			if err != nil {
 				return
 			}
-			if key == '\x1b' && reader.Buffered() > 0 {
-				if next, _ := reader.Peek(1); next[0] == '[' || next[0] == 'O' {
-					reader.ReadByte()
-					for reader.Buffered() > 0 {
-						b, _ := reader.ReadByte()
-						if b >= 64 && b <= 126 {
-							break
-						}
-					}
-					continue
-				}
+			select {
+			case raw <- key:
+			case <-done:
+				return
 			}
+		}
+	}()
+	go func() {
+		defer close(commands)
+		const escapeWait = 150 * time.Millisecond
+		var timeout <-chan time.Time
+		var escape, sequence bool
+		var word string
+		emit := func(key rune) bool {
 			if key >= 0x600 && key <= 0x6ff {
 				word += string(key)
 				if len(word) > 16 {
 					word = ""
 				}
-				continue
+				return true
 			}
 			if key == '\n' || key == '\r' {
 				switch word {
@@ -103,11 +104,63 @@ func watch(ctx context.Context, in io.Reader, out io.Writer, ticks <-chan time.T
 			word = ""
 			select {
 			case commands <- key:
+				return true
+			case <-done:
+				return false
+			}
+		}
+		for {
+			select {
 			case <-done:
 				return
+			case <-timeout:
+				if escape && !emit('\x1b') {
+					return
+				}
+				escape, sequence, timeout = false, false, nil
+			case key, ok := <-raw:
+				if !ok {
+					if escape {
+						emit('\x1b')
+					}
+					return
+				}
+				if sequence {
+					// CSI/SS3 sequences end at the first final byte.
+					if key >= 64 && key <= 126 {
+						sequence, timeout = false, nil
+					} else {
+						timeout = time.After(escapeWait)
+					}
+					continue
+				}
+				if escape {
+					escape, timeout = false, nil
+					if key == '[' || key == 'O' {
+						sequence, timeout = true, time.After(escapeWait)
+						continue
+					}
+					if !emit('\x1b') {
+						return
+					}
+				}
+				if key == '\x1b' {
+					escape, timeout = true, time.After(escapeWait)
+					continue
+				}
+				if !emit(key) {
+					return
+				}
 			}
 		}
 	}()
+	return commands
+}
+
+func watch(ctx context.Context, in io.Reader, out io.Writer, ticks <-chan time.Time, draw func(io.Writer)) int {
+	done := make(chan struct{})
+	defer close(done)
+	commands := dashboardCommands(in, done)
 	help := false
 	for {
 		var frame bytes.Buffer
