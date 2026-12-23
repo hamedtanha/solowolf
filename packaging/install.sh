@@ -8,9 +8,9 @@ asset=solowolf-linux-amd64.deb
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
-case ${3:-public} in
+case ${3:-private} in
     private) gh release download "$tag" --repo "$repo" --pattern "$asset" ;;
-    public) curl --proto '=https' --proto-redir '=https' -fsSL "https://github.com/$repo/releases/download/$tag/$asset" -o "$asset" ;;
+    public) echo "Public installation disabled until publisher signature verification is implemented." >&2; exit 2 ;;
     *) exit 2 ;;
 esac
 printf '%s  %s\n' "$digest" "$asset" | sha256sum --check -
@@ -21,4 +21,4 @@ if [[ $ID != ubuntu || $VERSION_ID != 24.04 || $(dpkg --print-architecture) != a
     exit 1
 fi
 sudo apt-get install -y --no-remove "./$asset"
-echo 'CLI ready. Run solowolf inspect. No miner has been installed.'
+echo 'SoloWolf ready. Run solowolf inspect. No miner has been started.'

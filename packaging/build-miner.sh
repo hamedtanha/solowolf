@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Build the pinned, unmodified upstream miner for the private Linux preview.
+set -euo pipefail
+out=$(realpath -m "${1:?pass an output directory}")
+repo=https://github.com/JayDDee/cpuminer-opt.git
+version=26.1
+revision=b34565bfaca5da9ed894a326e3ba0dfe459550a4
+[[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || exit 2
+script=$(realpath "$0")
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+src=$tmp/source
+git init -q "$src"
+git -C "$src" fetch --no-tags --depth=1 "$repo" "$revision"
+git -C "$src" checkout --detach FETCH_HEAD
+test "$(git -C "$src" rev-parse HEAD)" = "$revision"
+mkdir -p "$out"
+git -C "$src" archive --format=tar.gz --prefix="cpuminer-opt-$version/" \
+    "$revision" > "$out/cpuminer-opt-$version-source.tar.gz"
+install -m 0644 "$src/COPYING" "$out/cpuminer-opt-COPYING"
+install -m 0644 "$src/LICENSE" "$out/cpuminer-opt-LICENSE"
+install -m 0644 "$script" "$out/cpuminer-opt-build.sh"
+export SOURCE_DATE_EPOCH=$(git -C "$src" show -s --format=%ct "$revision")
+export CFLAGS="-O3 -march=x86-64 -mtune=generic -Wall"
+export CXXFLAGS="$CFLAGS"
+(
+    cd "$src"
+    ./autogen.sh
+    ./configure --with-curl
+    make -j "$(nproc)"
+    ./cpuminer --version > "$out/cpuminer-version.txt" 2>&1
+    grep -F "$version" "$out/cpuminer-version.txt"
+    install -m 0755 cpuminer "$out/cpuminer"
+)
+printf 'upstream=%s\nversion=%s\nrevision=%s\nCFLAGS=%s\nCXXFLAGS=%s\n' \
+    "$repo" "$version" "$revision" "$CFLAGS" "$CXXFLAGS" > "$out/cpuminer-build-info.txt"
