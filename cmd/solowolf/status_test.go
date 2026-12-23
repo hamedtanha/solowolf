@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -90,5 +91,68 @@ func TestRunShares(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Fatal(out.String())
 		}
+	}
+}
+
+func TestSampleStatusRechecksInvocation(t *testing.T) {
+	now := time.Unix(1000, 0)
+	running := systemd.Snapshot{ID: "test.service", LoadState: "loaded", ActiveState: "active", SubState: "running", MainPID: 42, InvocationID: "first"}
+	restarted := running
+	restarted.InvocationID = "second"
+	stopped := running
+	stopped.ActiveState, stopped.SubState, stopped.MainPID = "inactive", "dead", 0
+	missing := running
+	missing.LoadState = "not-found"
+	oldWork := miner.Observation{WorkEvidence: telemetry.WorkEvidence{SnapshotAt: now, JobAt: now, RateAt: now, RateHPS: 19e6}}
+	for _, tc := range []struct {
+		name      string
+		before    systemd.Snapshot
+		after     systemd.Snapshot
+		secondErr error
+		wantReads int
+		wantWork  bool
+		wantErr   bool
+	}{
+		{"stable", running, running, nil, 2, true, false},
+		{"restart same PID", running, restarted, nil, 2, false, false},
+		{"stop", running, stopped, nil, 2, false, false},
+		{"disappeared", running, missing, nil, 2, false, true},
+		{"observation failed", running, running, errors.New("unavailable"), 2, false, true},
+		{"already stopped", stopped, stopped, nil, 1, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reads, journals := 0, 0
+			inspect := func(unit string) (systemd.Snapshot, error) {
+				if unit != running.ID {
+					t.Fatal(unit)
+				}
+				reads++
+				if reads == 1 {
+					return tc.before, nil
+				}
+				return tc.after, tc.secondErr
+			}
+			journal := func(unit, invocation string) miner.Observation {
+				journals++
+				if unit != running.ID || invocation != running.InvocationID {
+					t.Fatal(unit, invocation)
+				}
+				return oldWork
+			}
+			snap, work, err := sampleStatus(running.ID, inspect, journal)
+			if reads != tc.wantReads || journals != tc.wantReads-1 || (err != nil) != tc.wantErr {
+				t.Fatalf("reads=%d journals=%d err=%v", reads, journals, err)
+			}
+			if !tc.wantErr && snap != tc.after {
+				t.Fatalf("snapshot: %+v", snap)
+			}
+			want := miner.Observation{}
+			if tc.wantWork {
+				want = oldWork
+			}
+			if work != want {
+				t.Fatalf("work: %+v", work)
+			}
+		})
 	}
 }

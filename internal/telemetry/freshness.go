@@ -1,6 +1,9 @@
 package telemetry
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 const FreshnessLimit = 150 * time.Second
 
@@ -29,7 +32,7 @@ func ageStatus(now, observed time.Time) Freshness {
 	return Fresh
 }
 
-// AssessWork requires current snapshot, job and positive rate evidence.
+// AssessWork requires current snapshot, job and positive finite rate evidence.
 // Share frequency is deliberately not an input.
 func AssessWork(now time.Time, e WorkEvidence) Freshness {
 	statuses := []Freshness{ageStatus(now, e.SnapshotAt), ageStatus(now, e.JobAt), ageStatus(now, e.RateAt)}
@@ -43,7 +46,7 @@ func AssessWork(now time.Time, e WorkEvidence) Freshness {
 			return Unknown
 		}
 	}
-	if !(e.RateHPS > 0) {
+	if !(e.RateHPS > 0) || math.IsInf(e.RateHPS, 0) {
 		return Unknown
 	}
 	return Fresh
