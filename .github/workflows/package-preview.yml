@@ -31,12 +31,17 @@ jobs:
         run: |
           set -eu
           go test -count=1 ./...
-          bash packaging/build-deb.sh 0.1.0~dev2
+          bash packaging/build-deb.sh 0.1.0~dev3
           (cd dist && sha256sum -c SHA256SUMS)
           sudo apt-get install -y --no-remove ./dist/solowolf-linux-amd64.deb
           sudo dpkg -i dist/solowolf-linux-amd64.deb
           test "$(command -v solowolf)" = /usr/bin/solowolf
           go version -m /usr/bin/solowolf
+          solowolf version --json
+          python3 -c 'import json,subprocess; v=json.loads(subprocess.check_output(["solowolf","version","--json"])); assert v["package_version"]=="0.1.0~dev3" and v["engine_version"]=="26.1"'
+          result=0
+          solowolf update check || result=$?
+          test "$result" = 1
           /usr/lib/solowolf/cpuminer --version
           timeout 45 /usr/lib/solowolf/cpuminer -a sha256d -t 1 --benchmark --time-limit=10 --no-color > /tmp/solowolf-miner-benchmark.log 2>&1
           cat /tmp/solowolf-miner-benchmark.log
@@ -50,7 +55,7 @@ jobs:
       - name: Retain private candidate and corresponding source
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: solowolf-private-amd64-dev2
+          name: solowolf-private-amd64-dev3
           path: dist/
           if-no-files-found: error
           retention-days: 7

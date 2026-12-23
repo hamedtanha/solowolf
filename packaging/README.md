@@ -4,7 +4,7 @@ Target Ubuntu 24.04 amd64. This is a private engineering build, not a signed rel
 
 ```sh
 sudo apt-get install build-essential automake libssl-dev libcurl4-openssl-dev libjansson-dev libgmp-dev zlib1g-dev git file dpkg-dev
-bash packaging/build-deb.sh 0.1.0~dev2
+bash packaging/build-deb.sh 0.1.0~dev3
 (cd dist && sha256sum -c SHA256SUMS)
 ```
 
@@ -19,3 +19,9 @@ bash packaging/install.sh "$TAG" "$SHA256" private
 ```
 
 SOLOWOLF_VERIFY_ONLY=1 checks the download without installing it. A conflicting manual CLI or miner stops installation. Inspect it before moving it. Run solowolf inspect after installation. Removing the package retains user configuration; do not remove a running managed miner before explicitly stopping it. Clean install, real version upgrade/rollback, offline bundle, safe uninstall and signing are still acceptance gates.
+
+## Version and update metadata
+
+`solowolf version` and `solowolf version --json` expose the build-bound package, CLI revision, expected bundled miner version/revision and target. They do not execute the miner or access the network. The package builder generates `update-manifest.unsigned.json` from the exact binary and package digest; add reviewed change notes before signing. It is not a trusted manifest and intentionally has an empty change list. Build the public client with the owner's verified 32-byte Ed25519 public key (lowercase hex via `SOLOWOLF_UPDATE_PUBLIC_KEY`); the private preview has no key. No private signing key belongs in Git or CI.
+
+`solowolf update check` is explicit and read-only. With a trusted key, it fetches `update-manifest.json` and `update-manifest.sig` from the official GitHub Releases endpoint; the signature is hex-encoded Ed25519 over the exact manifest bytes. It refuses invalid signatures, unsupported targets, malformed metadata, older versions and same-version component mismatches; package ordering uses dpkg. It does not install, download a package or alter service state. Without a trusted key, it returns unavailable before the network. A signed manifest can be replayed while still newer than the installed version; freshness/rollback protection beyond installed-version comparison and signing workflow remain pre-publication gates. Public installer signature verification remains pending.
