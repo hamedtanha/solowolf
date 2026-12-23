@@ -12,8 +12,22 @@ export CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1
 bash packaging/build-miner.sh "$tmp/miner"
 engine=$(sed -n 's/^version=//p' "$tmp/miner/cpuminer-build-info.txt")
 engine_revision=$(sed -n 's/^revision=//p' "$tmp/miner/cpuminer-build-info.txt")
-key=${SOLOWOLF_UPDATE_PUBLIC_KEY:-}
-[[ -z $key || $key =~ ^[0-9a-f]{64}$ ]] || exit 2
+case ${SOLOWOLF_BUILD_MODE:-preview} in
+    preview)
+        key=""
+        ;;
+    signed)
+        key=$(cat packaging/release-public-key.hex)
+        [[ $key =~ ^[0-9a-f]{64}$ ]] || {
+            echo "Invalid release public key." >&2
+            exit 2
+        }
+        ;;
+    *)
+        echo "Invalid build mode." >&2
+        exit 2
+        ;;
+esac
 [[ $engine =~ ^[0-9][0-9a-z.+~]*$ && $engine_revision =~ ^[0-9a-f]{40}$ ]] || exit 2
 go build -buildvcs=true -trimpath -ldflags "-X main.packageVersion=$version -X main.engineVersion=$engine -X main.engineRevision=$engine_revision -X main.updatePublicKey=$key" -o "$tmp/solowolf" ./cmd/solowolf
 mkdir "$tmp/dist"
