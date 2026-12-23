@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=${1:?pass a Debian version such as 0.1.0~dev3}
+version=${1:?pass a Debian version such as 0.1.0~dev4}
 dpkg --validate-version "$version"
 [[ $version =~ ^[0-9][0-9a-z.+~]*$ ]] || exit 2
 [[ -z $(git status --porcelain) ]] || { echo 'Build from a clean commit.' >&2; exit 1; }
