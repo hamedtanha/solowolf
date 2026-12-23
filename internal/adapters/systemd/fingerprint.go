@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 const maxConfigSize = 1024 * 1024
@@ -66,11 +67,20 @@ func readConfig(path string) ([]byte, error) {
 		return nil, fmt.Errorf("invalid configuration file")
 	}
 
-	f, err := os.Open(path)
+	// Avoid following a substituted symlink or blocking on a substituted FIFO.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+
+	opened, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !opened.Mode().IsRegular() || opened.Size() > maxConfigSize || !os.SameFile(info, opened) {
+		return nil, fmt.Errorf("configuration file changed or is invalid")
+	}
 
 	data, err := io.ReadAll(io.LimitReader(f, maxConfigSize+1))
 	if err != nil {

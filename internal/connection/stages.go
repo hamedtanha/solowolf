@@ -5,6 +5,7 @@ type Evidence string
 const (
 	Unknown Evidence = "unknown"
 	OK      Evidence = "ok"
+	Idle    Evidence = "idle"
 	Failed  Evidence = "failed"
 )
 
@@ -20,6 +21,9 @@ type Result struct {
 
 // Assess checks required stages in order; an active process alone proves no session.
 func Assess(s Stages) Result {
+	if s.Process == Idle {
+		return Result{Idle, "process"}
+	}
 	stages := []struct {
 		name  string
 		state Evidence

@@ -20,6 +20,34 @@ func main() {
 }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) > 0 && args[0] == "autostart" {
+		return autostart(args[1:], os.Stdin, out, errOut)
+	}
+	if len(args) == 1 {
+		switch args[0] {
+		case "configure":
+			return configure(os.Stdin, out, errOut)
+		case "provision":
+			return provision(os.Stdin, out, errOut)
+		case "start", "stop", "restart":
+			return controlCurrent(args[0], os.Stdin, out, errOut)
+		}
+	}
+	if len(args) == 1 && (args[0] == "setup" || args[0] == "plan" || args[0] == "benchmark") {
+		root, err := os.UserConfigDir()
+		if err != nil {
+			fmt.Fprintln(errOut, "User configuration directory unavailable.")
+			return 1
+		}
+		if args[0] == "benchmark" {
+			return benchmark(root, out, errOut)
+		}
+		if args[0] == "plan" {
+			return previewPlan(root, out, errOut)
+		}
+		return setupCurrent(os.Stdin, out, errOut, root)
+	}
+
 	if len(args) > 0 && args[0] == "status" {
 		return currentStatus(args[1:], out, errOut)
 	}
@@ -33,14 +61,10 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 
 	if len(args) != 2 || args[0] != "replay-status" {
-		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
+		fmt.Fprintln(errOut, "usage: solowolf dashboard [unit.service] | setup | plan | benchmark | autostart <on|off|status> | configure | provision | start | stop | restart | inspect | status [unit.service] | adopt <unit.service> | replay-status <offline-snapshot>")
 		return 2
 	}
-	if _, err := os.Stat(args[1]); err != nil {
-		fmt.Fprintln(errOut, "snapshot unavailable")
-		return 1
-	}
-	s, err := replaystore.Load(args[1])
+	s, err := replaystore.LoadExisting(args[1])
 	if err != nil {
 		fmt.Fprintln(errOut, "snapshot unreadable")
 		return 1

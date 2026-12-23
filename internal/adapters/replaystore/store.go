@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"github.com/hamedtanha/solowolf/internal/telemetry"
 )
@@ -17,15 +18,38 @@ type Snapshot struct {
 	State      *telemetry.State
 }
 
+// Load returns an initial empty state when no checkpoint exists.
 func Load(path string) (Snapshot, error) {
-	f, err := os.Open(path)
+	s, err := LoadExisting(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return Snapshot{Version: 1, State: telemetry.NewState()}, nil
 	}
+	return s, err
+}
+
+// LoadExisting reads a regular checkpoint file without treating absence as data.
+func LoadExisting(path string) (Snapshot, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return Snapshot{}, errors.New("invalid replay snapshot file")
+	}
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return Snapshot{}, err
 	}
 	defer f.Close()
+
+	opened, err := f.Stat()
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+		return Snapshot{}, errors.New("replay snapshot file changed or is invalid")
+	}
+
 	var s Snapshot
 	if err := gob.NewDecoder(f).Decode(&s); err != nil {
 		return Snapshot{}, err

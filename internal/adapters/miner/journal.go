@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"math"
+	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -30,32 +31,61 @@ var diffLine = regexp.MustCompile(`^(?:New Stratum Diff |Diff: Net [^,]+, Stratu
 
 // JournalWork scopes job and local rate evidence to one service invocation.
 func JournalWork(unit, invocation string) Observation {
+	return journalWork(unit, invocation, false)
+}
+
+func UserJournalWork(unit, invocation string) Observation {
+	return journalWork(unit, invocation, true)
+}
+
+func journalWork(unit, invocation string, user bool) Observation {
 	id, err := hex.DecodeString(invocation)
 	if !service.ValidUnitID(unit) || err != nil || len(id) != 16 || invocation == "00000000000000000000000000000000" {
 		return Observation{}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	raw, err := exec.CommandContext(ctx, "journalctl", "--quiet", "--no-pager", "-b", "-n", "256", "-o", "json",
-		"--output-fields=MESSAGE,_SYSTEMD_UNIT,_SYSTEMD_INVOCATION_ID",
-		"_SYSTEMD_UNIT="+unit, "_SYSTEMD_INVOCATION_ID="+invocation).Output()
+	args := []string{"--quiet", "--no-pager", "-b", "-n", "256", "-o", "json",
+		"--output-fields=MESSAGE,_SYSTEMD_UNIT,_SYSTEMD_USER_UNIT,_UID,_SYSTEMD_INVOCATION_ID"}
+	uid := ""
+	if user {
+		uid = strconv.Itoa(os.Geteuid())
+		args = append(args, "--user", "_SYSTEMD_USER_UNIT="+unit, "_UID="+uid)
+	} else {
+		args = append(args, "_SYSTEMD_UNIT="+unit)
+	}
+	args = append(args, "_SYSTEMD_INVOCATION_ID="+invocation)
+	raw, err := exec.CommandContext(ctx, "journalctl", args...).Output()
 	if err != nil {
 		return Observation{}
 	}
-	return latestWork(raw, unit, invocation, time.Now())
+	return scopedWork(raw, unit, invocation, uid, time.Now())
 }
 
 func latestWork(raw []byte, unit, invocation string, now time.Time) Observation {
+	return scopedWork(raw, unit, invocation, "", now)
+}
+
+func scopedWork(raw []byte, unit, invocation, uid string, now time.Time) Observation {
 	lines := bytes.Split(raw, []byte("\n"))
 	var work Observation
 	for _, line := range lines {
 		var row struct {
-			Message string `json:"MESSAGE"`
-			Unit    string `json:"_SYSTEMD_UNIT"`
-			Run     string `json:"_SYSTEMD_INVOCATION_ID"`
-			Micros  string `json:"__REALTIME_TIMESTAMP"`
+			Message  string `json:"MESSAGE"`
+			Unit     string `json:"_SYSTEMD_UNIT"`
+			UserUnit string `json:"_SYSTEMD_USER_UNIT"`
+			UID      string `json:"_UID"`
+			Run      string `json:"_SYSTEMD_INVOCATION_ID"`
+			Micros   string `json:"__REALTIME_TIMESTAMP"`
 		}
-		if json.Unmarshal(line, &row) != nil || row.Unit != unit || row.Run != invocation {
+		if json.Unmarshal(line, &row) != nil || row.Run != invocation {
+			continue
+		}
+		if uid == "" {
+			if row.Unit != unit {
+				continue
+			}
+		} else if row.UserUnit != unit || row.UID != uid {
 			continue
 		}
 		us, err := strconv.ParseInt(row.Micros, 10, 64)
@@ -108,6 +138,10 @@ func applyMessage(w Observation, message string, at time.Time) Observation {
 		w.Difficulty = 0
 	default:
 		if m := ttfLine.FindStringSubmatch(msg); m != nil {
+			// cpuminer reports a placeholder rate with a zero block estimate at startup.
+			if strings.Contains(msg, ": Block 0s, Share ") {
+				return w
+			}
 			// Only the leading local rate, never network rate or estimated times.
 			msg = "Total: " + m[1] + " " + m[2] + "H/s"
 		}
