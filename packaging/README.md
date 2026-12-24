@@ -32,6 +32,20 @@ bash packaging/install.sh v0.1.0-rc1 private
 Use SOLOWOLF_VERIFY_ONLY=1 to verify without installing.
 Public mode requires an approved public release.
 
+Offline installation uses the same signed manifest,
+signature and package integrity checks.
+
+    bash packaging/install.sh v0.1.0-rc1 offline /path/to/bundle
+
+Offline mode does not download release artifacts.
+Required Debian dependencies must already be available
+for installation without network access.
+
+The installer validates Debian package name, architecture
+and version against the expected release.
+Older package versions are refused by default.
+Intentional rollback requires an explicit manual procedure.
+
 Stop managed miners explicitly before package changes.
 Installation does not configure or start mining.
 Package removal retains user configuration.

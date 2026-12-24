@@ -8,6 +8,10 @@ trap 'rm -rf "$LAB"' EXIT
 
 mkdir -p "$LAB/original" "$LAB/bin"
 
+PINNED=$(cat "$ROOT/packaging/release-public-key.hex")
+grep -Fx "public=$PINNED" "$ROOT/packaging/install.sh"
+echo "PASS: Trust anchor consistency"
+
 openssl genpkey -algorithm ED25519 \
     -out "$LAB/test-key.pem"
 
@@ -109,3 +113,15 @@ for CASE in valid package manifest signature wrong-tag; do
 
     echo "PASS: $CASE"
 done
+
+echo "========== OFFLINE VERIFICATION =========="
+
+bash "$LAB/install.sh" v0.1.0-rc1 offline "$LAB/original"
+echo "PASS: Offline valid bundle"
+
+if bash "$LAB/install.sh" v0.1.0-rc1 offline "$LAB/package"; then
+    echo "FAIL: Offline tampered package accepted"
+    exit 1
+fi
+
+echo "PASS: Offline tampered package rejected"

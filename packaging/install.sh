@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 
-tag=${1:?usage: install.sh TAG [private|public]}
+tag=${1:?usage: install.sh TAG [private|public|offline] [BUNDLE_DIR]}
 mode=${2:-private}
 
 [[ $tag =~ ^v[0-9][0-9a-z.-]*$ ]] || exit 2
@@ -19,11 +19,21 @@ for cmd in openssl python3; do
     }
 done
 
+bundle=
+if [[ $mode == offline ]]; then
+    bundle=$(cd "${3:?Offline bundle directory required}" && pwd)
+fi
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 
 case "$mode" in
+    offline)
+        for file in update-manifest.json update-manifest.sig "$asset"; do
+            cp "$bundle/$file" "$file"
+        done
+        ;;
     private)
         gh release download "$tag" --repo "$repo" \
             --pattern update-manifest.json \
@@ -129,6 +139,27 @@ fi
 if [[ $ID != ubuntu || $VERSION_ID != 24.04 ||
       $(dpkg --print-architecture) != amd64 ]]; then
     echo "Requires Ubuntu 24.04 amd64." >&2
+    exit 1
+fi
+
+candidate=$(dpkg-deb -f "$asset" Version)
+package=$(dpkg-deb -f "$asset" Package)
+architecture=$(dpkg-deb -f "$asset" Architecture)
+
+expected=$(python3 -c 'import json; print(json.load(open("update-manifest.json"))["package_version"])')
+
+if [[ $package != solowolf || $architecture != amd64 ||
+      $candidate != "$expected" ]]; then
+    echo "Debian package metadata mismatch" >&2
+    exit 1
+fi
+
+installed=$(dpkg-query -W -f='${Version}' solowolf 2>/dev/null || true)
+
+if [[ -n $installed ]] &&
+   dpkg --compare-versions "$candidate" lt "$installed"; then
+    echo "Downgrade refused: $installed -> $candidate" >&2
+    echo "Use an explicit manual rollback procedure." >&2
     exit 1
 fi
 
