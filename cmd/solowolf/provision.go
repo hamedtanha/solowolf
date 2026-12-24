@@ -42,9 +42,6 @@ func renderSettings(c config.Config, out io.Writer) ([]byte, error) {
 		return nil, err
 	}
 	binary := "/usr/lib/solowolf/cpuminer"
-	if _, err := os.Stat(binary); os.IsNotExist(err) {
-		binary = "/opt/solowolf-lab/cpuminer-opt/cpuminer"
-	}
 	if info, err := os.Stat(binary); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
 		return nil, errors.New("miner executable unavailable")
 	}
