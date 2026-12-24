@@ -49,6 +49,7 @@ jobs:
           set -eu
           go test -count=1 ./...
           sh packaging/test-cpu-selector.sh
+          bash packaging/test-installer.sh
           bash packaging/build-deb.sh "$PACKAGE_VERSION"
           (cd dist && sha256sum -c SHA256SUMS)
           sudo apt-get install -y --no-remove ./dist/solowolf-linux-amd64.deb
