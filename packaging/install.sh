@@ -202,9 +202,19 @@ chmod 644 "$asset"
 
 apt_args=()
 if [[ $mode == offline ]]; then
-    apt_args+=(--no-download)
+    # APT --no-download can fail to resolve an explicitly supplied local DEB.
+    # Expose only installed packages and the verified local package to APT,
+    # without changing the host's repository configuration or package lists.
+    mkdir -m 755 "$tmp/apt-sources" "$tmp/apt-lists"
+    apt_args+=(
+        -o Dir::Etc::sourcelist=/dev/null
+        -o "Dir::Etc::sourceparts=$tmp/apt-sources"
+        -o "Dir::State::lists=$tmp/apt-lists"
+        -o Dir::Cache::pkgcache=
+        -o Dir::Cache::srcpkgcache=
+    )
 fi
-sudo apt-get install -y --no-remove "${apt_args[@]}" "./$asset"
+sudo apt-get install -y --no-remove "${apt_args[@]}" "$tmp/$asset"
 
 if [[ $(dpkg-query -W -f='${Status}' solowolf) != 'install ok installed' ]] ||
    [[ $(dpkg-query -W -f='${Version}' solowolf) != "$candidate" ]]; then

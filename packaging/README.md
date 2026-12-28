@@ -37,7 +37,7 @@ signature and package integrity checks.
 
     bash packaging/install.sh v0.1.0-rc1 offline /path/to/bundle
 
-Offline mode does not download release artifacts and passes --no-download to APT. Required Debian dependencies must already be installed or available locally. Installation fails if they cannot be satisfied offline.
+Offline mode does not download release artifacts. For this APT invocation only, repository sources, package lists and binary caches are excluded; the verified local DEB and already-installed dependencies are used. Missing dependencies cause installation to fail before unpacking. Host APT repository configuration is unchanged. Install required dependencies separately before going offline.
 
 The installer validates Debian package name, architecture
 and version against the expected release.

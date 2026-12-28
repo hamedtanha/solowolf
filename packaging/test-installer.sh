@@ -199,7 +199,6 @@ PYSCHEMA
 # CI-only integration: authenticate and install the actual candidate, not the
 # synthetic verify-only fixture. The disposable test key never leaves LAB.
 if [[ -n $DIST ]]; then
-    echo "========== REAL OFFLINE PACKAGE INSTALL =========="
     mkdir "$LAB/real"
     cp "$DIST/solowolf-linux-amd64.deb" "$LAB/real/"
     TAG=$(python3 - "$DIST" "$LAB/real" <<'PYREAL'
@@ -224,6 +223,52 @@ lab = Path(sys.argv[1])
 (lab / "real/update-manifest.sig").write_text((lab / "signature.bin").read_bytes().hex() + "\n")
 PYSIG
     unset SOLOWOLF_VERIFY_ONLY
+
+    echo "========== OFFLINE MISSING DEPENDENCY =========="
+    mkdir -p "$LAB/missing-dep/pkg/DEBIAN"
+    VERSION=$(dpkg-deb -f "$LAB/real/solowolf-linux-amd64.deb" Version)
+    cat > "$LAB/missing-dep/pkg/DEBIAN/control" <<EOF
+Package: solowolf
+Version: $VERSION
+Architecture: amd64
+Maintainer: SoloWolf CI <ci@example.invalid>
+Depends: solowolf-ci-unavailable-dependency
+Description: Synthetic offline dependency rejection fixture
+EOF
+    dpkg-deb --root-owner-group --build "$LAB/missing-dep/pkg" "$LAB/missing-dep/solowolf-linux-amd64.deb"
+    python3 - "$LAB" <<'PYDEP'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+lab = Path(sys.argv[1])
+dest = lab / "missing-dep"
+m = json.loads((lab / "real/update-manifest.json").read_bytes())
+m["sha256"] = hashlib.sha256((dest / m["artifact"]).read_bytes()).hexdigest()
+(dest / "update-manifest.json").write_text(json.dumps(m) + "\n")
+PYDEP
+    openssl pkeyutl -sign -rawin -inkey "$LAB/test-key.pem" \
+        -in "$LAB/missing-dep/update-manifest.json" -out "$LAB/missing-dep/signature.bin"
+    python3 - "$LAB/missing-dep" <<'PYSIGDEP'
+import sys
+from pathlib import Path
+
+p = Path(sys.argv[1])
+(p / "update-manifest.sig").write_text((p / "signature.bin").read_bytes().hex() + "\n")
+PYSIGDEP
+    before=$(dpkg-query -W -f='${Status} ${Version}' solowolf 2>/dev/null || true)
+    if LC_ALL=C bash "$LAB/install.sh" "$TAG" offline "$LAB/missing-dep" > "$LAB/missing-dep.log" 2>&1; then
+        echo "FAIL: offline package with missing dependency accepted"
+        exit 1
+    fi
+    cat "$LAB/missing-dep.log"
+    grep -Fq 'PASS: Publisher signature and package integrity' "$LAB/missing-dep.log"
+    grep -Fq 'Depends: solowolf-ci-unavailable-dependency' "$LAB/missing-dep.log"
+    test "$(dpkg-query -W -f='${Status} ${Version}' solowolf 2>/dev/null || true)" = "$before"
+    echo "PASS: missing dependency rejected without changing package state"
+
+    echo "========== REAL OFFLINE PACKAGE INSTALL =========="
     bash "$LAB/install.sh" "$TAG" offline "$LAB/real"
     bash "$LAB/install.sh" "$TAG" offline "$LAB/real"
     echo "PASS: signed offline install and idempotent invocation"
