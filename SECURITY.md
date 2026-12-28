@@ -2,15 +2,16 @@
 
 ## Supported versions
 
-SoloWolf is currently a private preview for Ubuntu 24.04 amd64. Only the newest
-release candidate is being evaluated. Public support is not promised before
-release acceptance.
+SoloWolf v0.1.0-rc4 is the first signed preview for Ubuntu 24.04 amd64.
+It is experimental; only the newest preview candidate is evaluated, not a
+stable version or a promise of ongoing support.
 
 ## Reporting vulnerabilities
 
-Use the repository owner's private contact channel or GitHub private
-vulnerability reporting if enabled. Do not post credentials, payout addresses,
-private configuration, raw journal records or exploit details in public issues.
+Use GitHub private vulnerability reporting if enabled. If unavailable, open
+a minimal issue requesting a private reporting channel, without including
+vulnerability details. Do not post credentials, payout addresses, private
+configuration, raw journal records or exploit details in public issues.
 Include the affected version, reproducible steps with synthetic data, expected
 and observed impact, and relevant sanitized evidence. There is no bug bounty
 or guaranteed response time.

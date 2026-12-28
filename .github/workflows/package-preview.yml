@@ -106,7 +106,9 @@ jobs:
           test ! -e /usr/lib/solowolf/cpuminer-sse2
           test ! -e /usr/lib/solowolf/cpuminer-avx2
           test ! -e /usr/lib/solowolf/cpu-avx2.awk
+      # Public CI still builds and tests the package, but only private repos retain candidates.
       - name: Retain private candidate and corresponding source
+        if: github.event.repository.private == true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: solowolf-private-amd64-${{ env.PACKAGE_VERSION }}-${{ env.SOLOWOLF_BUILD_MODE }}

@@ -2,7 +2,7 @@
 
 Draft 0.1 · 21 December 2026 · [Project overview](README.md)
 
-This guide proposes a workflow for a private, single-maintainer Go project. It documents review conventions. GitHub enforcement and CI are not configured by this guide.
+This guide describes review conventions for a single-maintainer Go project with an experimental public preview. Repository settings and CI enforcement are separate from this guide.
 
 ## 1. Start with one observable change
 
