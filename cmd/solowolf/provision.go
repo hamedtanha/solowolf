@@ -42,9 +42,6 @@ func renderSettings(c config.Config, out io.Writer) ([]byte, error) {
 		return nil, err
 	}
 	binary := "/usr/lib/solowolf/cpuminer"
-	if _, err := os.Stat(binary); os.IsNotExist(err) {
-		binary = "/opt/solowolf-lab/cpuminer-opt/cpuminer"
-	}
 	if info, err := os.Stat(binary); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
 		return nil, errors.New("miner executable unavailable")
 	}
@@ -77,6 +74,7 @@ func provision(in io.Reader, out, errOut io.Writer) int {
 	})
 	if err != nil {
 		fmt.Fprintln(errOut, "Service creation not verified:", err)
+		fmt.Fprintln(errOut, "Check systemctl --user is-system-running from your regular login. Do not retry until the service state is understood.")
 		return 1
 	}
 	fmt.Fprintln(out, "User service verified and stopped. Run solowolf start when ready.")

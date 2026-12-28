@@ -39,9 +39,6 @@ func benchmark(root string, out, errOut io.Writer) int {
 		return 1
 	}
 	binary := "/usr/lib/solowolf/cpuminer"
-	if _, err := os.Stat(binary); os.IsNotExist(err) {
-		binary = "/opt/solowolf-lab/cpuminer-opt/cpuminer"
-	}
 	if info, err := os.Stat(binary); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
 		fmt.Fprintln(errOut, "SoloWolf miner executable unavailable.")
 		return 1
