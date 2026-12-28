@@ -226,6 +226,8 @@ PYSIG
 
     echo "========== OFFLINE MISSING DEPENDENCY =========="
     mkdir -p "$LAB/missing-dep/pkg/DEBIAN"
+    # LAB stays private, but dpkg-deb requires standard package-tree modes.
+    chmod 755 "$LAB/missing-dep/pkg" "$LAB/missing-dep/pkg/DEBIAN"
     VERSION=$(dpkg-deb -f "$LAB/real/solowolf-linux-amd64.deb" Version)
     cat > "$LAB/missing-dep/pkg/DEBIAN/control" <<EOF
 Package: solowolf
@@ -235,6 +237,7 @@ Maintainer: SoloWolf CI <ci@example.invalid>
 Depends: solowolf-ci-unavailable-dependency
 Description: Synthetic offline dependency rejection fixture
 EOF
+    chmod 644 "$LAB/missing-dep/pkg/DEBIAN/control"
     dpkg-deb --root-owner-group --build "$LAB/missing-dep/pkg" "$LAB/missing-dep/solowolf-linux-amd64.deb"
     python3 - "$LAB" <<'PYDEP'
 import hashlib
