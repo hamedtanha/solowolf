@@ -24,15 +24,24 @@ export SOURCE_DATE_EPOCH=$(git -C "$src" show -s --format=%ct "$revision")
 # Build each variant from a fresh extraction of the exact corresponding source.
 base_flags="-O3 -march=x86-64 -mtune=generic -Wall"
 optimized_flags="$base_flags -mavx2 -maes"
+# Upstream assembly omits .note.GNU-stack. Require a non-executable stack
+# without modifying the pinned source or the CPU-specific compilation flags.
+link_flags="-Wl,-z,noexecstack"
 build_variant() (
     variant=$1
-    export CFLAGS="$2" CXXFLAGS="$2"
+    export CFLAGS="$2" CXXFLAGS="$2" LDFLAGS="$link_flags"
     mkdir "$tmp/$variant"
     tar -xzf "$out/cpuminer-opt-$version-source.tar.gz" -C "$tmp/$variant" --strip-components=1
     cd "$tmp/$variant"
     ./autogen.sh
     ./configure --with-curl
     make -j "$(nproc)"
+    # Fail closed on missing, duplicate or executable GNU_STACK headers.
+    if ! LC_ALL=C readelf -W -l cpuminer | awk '$1 == "GNU_STACK" { count++; print; if (NF == 8 && $7 == "RW") safe++ } END { exit !(count == 1 && safe == 1) }'; then
+        echo "FAIL: $variant miner does not have a non-executable stack." >&2
+        exit 1
+    fi
+    echo "PASS: $variant miner GNU_STACK is non-executable"
     install -m 0755 cpuminer "$out/cpuminer-$variant"
 )
 build_variant sse2 "$base_flags"
@@ -40,5 +49,5 @@ build_variant avx2 "$optimized_flags"
 # Never execute an optimized binary on an unverified build host.
 "$out/cpuminer-sse2" --version > "$out/cpuminer-version.txt" 2>&1
 grep -F "$version" "$out/cpuminer-version.txt"
-printf 'upstream=%s\nversion=%s\nrevision=%s\nCFLAGS_sse2=%s\nCXXFLAGS_sse2=%s\nCFLAGS_avx2=%s\nCXXFLAGS_avx2=%s\n' \
-    "$repo" "$version" "$revision" "$base_flags" "$base_flags" "$optimized_flags" "$optimized_flags" > "$out/cpuminer-build-info.txt"
+printf 'upstream=%s\nversion=%s\nrevision=%s\nCFLAGS_sse2=%s\nCXXFLAGS_sse2=%s\nCFLAGS_avx2=%s\nCXXFLAGS_avx2=%s\nLDFLAGS=%s\n' \
+    "$repo" "$version" "$revision" "$base_flags" "$base_flags" "$optimized_flags" "$optimized_flags" "$link_flags" > "$out/cpuminer-build-info.txt"

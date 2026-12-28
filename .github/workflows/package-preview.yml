@@ -16,7 +16,7 @@ on:
     inputs:
       version:
         description: Debian package version
-        default: '0.1.0~rc3'
+        default: '0.1.0~rc4'
         required: true
         type: string
       build_mode:
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      PACKAGE_VERSION: ${{ inputs.version || '0.1.0~rc3' }}
+      PACKAGE_VERSION: ${{ inputs.version || '0.1.0~rc4' }}
       SOLOWOLF_BUILD_MODE: ${{ inputs.build_mode || 'signed' }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -49,7 +49,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential automake libssl-dev libcurl4-openssl-dev libjansson-dev libgmp-dev zlib1g-dev dpkg-dev file
+          sudo apt-get install -y --no-install-recommends build-essential automake libssl-dev libcurl4-openssl-dev libjansson-dev libgmp-dev zlib1g-dev dpkg-dev file binutils
       - name: Build, install twice and remove CLI and miner
         run: |
           set -eu
@@ -69,6 +69,10 @@ jobs:
             test "$result" = 1
           fi
           test "$(dpkg-query -W -f='${Installed-Size}' solowolf)" -gt 0
+          for engine in /usr/lib/solowolf/cpuminer-sse2 /usr/lib/solowolf/cpuminer-avx2; do
+            LC_ALL=C readelf -W -l "$engine" | awk '$1 == "GNU_STACK" { count++; print; if (NF == 8 && $7 == "RW") safe++ } END { exit !(count == 1 && safe == 1) }'
+            echo "PASS: installed $engine GNU_STACK is non-executable"
+          done
           /usr/lib/solowolf/cpuminer-sse2 --version > /tmp/solowolf-baseline-version.log 2>&1
           cat /tmp/solowolf-baseline-version.log
           grep -E 'SW features:.*SSE2' /tmp/solowolf-baseline-version.log
