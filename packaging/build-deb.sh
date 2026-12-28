@@ -8,7 +8,11 @@ dpkg --validate-version "$version"
 revision=$(git rev-parse HEAD)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-export CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1
+export CGO_ENABLED=0 GOOS=linux GOARCH=amd64 GOAMD64=v1 GOTOOLCHAIN=local
+test "$(go env GOVERSION)" = go1.27.5 || {
+    echo 'Release builds require Go 1.27.5.' >&2
+    exit 2
+}
 bash packaging/build-miner.sh "$tmp/miner"
 engine=$(sed -n 's/^version=//p' "$tmp/miner/cpuminer-build-info.txt")
 engine_revision=$(sed -n 's/^revision=//p' "$tmp/miner/cpuminer-build-info.txt")
@@ -29,17 +33,24 @@ case ${SOLOWOLF_BUILD_MODE:-preview} in
         ;;
 esac
 [[ $engine =~ ^[0-9][0-9a-z.+~]*$ && $engine_revision =~ ^[0-9a-f]{40}$ ]] || exit 2
-go build -buildvcs=true -trimpath -ldflags "-X main.packageVersion=$version -X main.engineVersion=$engine -X main.engineRevision=$engine_revision -X main.updatePublicKey=$key" -o "$tmp/solowolf" ./cmd/solowolf
+go build -mod=readonly -buildvcs=true -trimpath -ldflags "-X main.packageVersion=$version -X main.engineVersion=$engine -X main.engineRevision=$engine_revision -X main.updatePublicKey=$key" -o "$tmp/solowolf" ./cmd/solowolf
 mkdir "$tmp/dist"
 bash packaging/package-deb.sh "$version" "$revision" "$tmp/solowolf" "$tmp/miner" "$tmp/dist"
 for name in cpuminer-opt-26.1-source.tar.gz cpuminer-opt-build.sh cpuminer-opt-COPYING cpuminer-opt-LICENSE cpuminer-build-info.txt; do
     install -m 0644 "$tmp/miner/$name" "$tmp/dist/$name"
 done
+# Include the exact committed source plus the resolved Go module source needed
+# for rebuilding the linked CLI. Stage outside Git to preserve clean metadata.
+mkdir -p "$tmp/source"
+git archive --format=tar --prefix=solowolf/ "$revision" | tar -xf - -C "$tmp/source"
+go mod vendor -o "$tmp/source/solowolf/vendor"
+tar -czf "$tmp/dist/solowolf-source.tar.gz" -C "$tmp/source" solowolf
+install -m 0755 packaging/install.sh "$tmp/dist/install.sh"
 python3 packaging/draft-manifest.py "$tmp/solowolf" "$tmp/dist" "$version" "$revision"
 (
     cd "$tmp/dist"
     sha256sum solowolf-linux-amd64.deb cpuminer-opt-26.1-source.tar.gz \
-        cpuminer-opt-build.sh cpuminer-opt-COPYING cpuminer-opt-LICENSE cpuminer-build-info.txt update-manifest.unsigned.json > SHA256SUMS
+        cpuminer-opt-build.sh cpuminer-opt-COPYING cpuminer-opt-LICENSE cpuminer-build-info.txt update-manifest.unsigned.json solowolf-source.tar.gz install.sh > SHA256SUMS
 )
 mkdir -p dist
 for f in "$tmp/dist/"*; do

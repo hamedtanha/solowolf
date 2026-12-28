@@ -63,6 +63,40 @@ func TestVerifyManifest(t *testing.T) {
 	}
 }
 
+func TestStrictSignedManifest(t *testing.T) {
+	raw, sig, key := signed(t, fixture())
+	private := ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize))
+	cases := map[string]string{
+		"duplicate":        strings.Replace(string(raw), `"schema":1`, `"schema":1,"schema":1`, 1),
+		"case variant":     strings.Replace(string(raw), `"revision":`, `"Revision":`, 1),
+		"unexpected":       strings.Replace(string(raw), `"schema":1`, `"schema":1,"extra":true`, 1),
+		"missing":          strings.Replace(string(raw), `"engine_version":"26.1",`, "", 1),
+		"duplicate change": strings.Replace(string(raw), `"kind":"feature"`, `"kind":"feature","kind":"fix"`, 1),
+		"bad summary":      strings.Replace(string(raw), "New feature", `\ud800`, 1),
+		"boolean schema":   strings.Replace(string(raw), `"schema":1`, `"schema":true`, 1),
+	}
+	for name, content := range cases {
+		t.Run(name, func(t *testing.T) {
+			if content == string(raw) {
+				t.Fatal("fixture not modified")
+			}
+			b := []byte(content)
+			s := []byte(hex.EncodeToString(ed25519.Sign(private, b)))
+			if _, err := Verify(b, s, key); err == nil {
+				t.Fatal("invalid signed metadata accepted")
+			}
+		})
+	}
+	if _, err := Verify(raw, append(sig, '\n'), key); err != nil {
+		t.Fatal("valid newline rejected", err)
+	}
+	for _, invalid := range []string{" " + string(sig), strings.ToUpper(string(sig)), string(sig) + "\n\n"} {
+		if _, err := Verify(raw, []byte(invalid), key); err == nil {
+			t.Fatal("noncanonical signature accepted")
+		}
+	}
+}
+
 func TestAssessComponents(t *testing.T) {
 	compare := func(a, b string) (int, error) { return strings.Compare(a, b), nil }
 	m := fixture()

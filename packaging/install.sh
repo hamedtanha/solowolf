@@ -42,7 +42,13 @@ case "$mode" in
         ;;
     public)
         for file in update-manifest.json update-manifest.sig "$asset"; do
-            curl --fail --silent --show-error --location \
+            case "$file" in
+                update-manifest.json) limit=65536 ;;
+                update-manifest.sig) limit=129 ;;
+                *) limit=67108864 ;;
+            esac
+            curl -q --fail --silent --show-error --location \
+                --max-redirs 5 --max-filesize "$limit" \
                 --proto '=https' --proto-redir '=https' \
                 --connect-timeout 15 --max-time 300 \
                 --output "$file" \
@@ -67,7 +73,10 @@ Path("public.der").write_bytes(
     bytes.fromhex("302a300506032b6570032100") + key
 )
 
-sig = Path("update-manifest.sig").read_bytes()
+signature = Path("update-manifest.sig")
+if not 128 <= signature.stat().st_size <= 129:
+    raise SystemExit("Invalid signature size")
+sig = signature.read_bytes()
 if not re.fullmatch(rb"[0-9a-f]{128}\n?", sig):
     raise SystemExit("Invalid signature encoding")
 
@@ -90,6 +99,7 @@ import hashlib
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 def unique(pairs):
@@ -100,27 +110,51 @@ def unique(pairs):
         result[key] = value
     return result
 
-m = json.loads(
-    Path("update-manifest.json").read_bytes(),
-    object_pairs_hook=unique
-)
+try:
+    m = json.loads(
+        Path("update-manifest.json").read_bytes().decode("utf-8"),
+        object_pairs_hook=unique,
+    )
+except (ValueError, UnicodeError):
+    raise SystemExit("Invalid manifest JSON or duplicate keys")
 
 def require(condition, message):
     if not condition:
         raise SystemExit(message)
 
-require(m["schema"] == 1, "Unsupported schema")
+fields = {
+    "schema", "package_version", "revision", "engine_version",
+    "engine_revision", "target", "artifact", "sha256", "changes",
+}
+require(type(m) is dict and set(m) == fields, "Invalid manifest fields")
+require(type(m["schema"]) is int and m["schema"] == 1, "Unsupported schema")
 require(m["target"] == "ubuntu-24.04-amd64", "Invalid target")
 require(m["artifact"] == "solowolf-linux-amd64.deb", "Invalid artifact")
-require(
-    "v" + m["package_version"].replace("~", "-") == sys.argv[1],
-    "Release version mismatch"
-)
-require(
-    re.fullmatch(r"[0-9a-f]{64}", m["sha256"]),
-    "Invalid SHA256"
-)
+for field in ("package_version", "engine_version"):
+    require(type(m[field]) is str and
+            re.fullmatch(r"[0-9][0-9a-z.+~]{0,62}", m[field]),
+            "Invalid version")
+for field in ("revision", "engine_revision"):
+    require(type(m[field]) is str and re.fullmatch(r"[0-9a-f]{40}", m[field]),
+            "Invalid revision")
+require("v" + m["package_version"].replace("~", "-") == sys.argv[1],
+        "Release version mismatch")
+require(type(m["sha256"]) is str and re.fullmatch(r"[0-9a-f]{64}", m["sha256"]),
+        "Invalid SHA256")
+require(type(m["changes"]) is list and 1 <= len(m["changes"]) <= 20,
+        "Invalid change list")
+for change in m["changes"]:
+    require(type(change) is dict and set(change) == {"kind", "summary"},
+            "Invalid change fields")
+    require(change["kind"] in ("feature", "engine", "dependency", "security", "fix"),
+            "Invalid change kind")
+    summary = change["summary"]
+    require(type(summary) is str and summary.strip() and
+            not any(unicodedata.category(c) in ("Cc", "Cs") or c == "\ufffd"
+                    for c in summary) and len(summary.encode("utf-8")) <= 200,
+            "Invalid change summary")
 
+require(0 < Path(m["artifact"]).stat().st_size <= 67108864, "Invalid package size")
 with open(m["artifact"], "rb") as f:
     digest = hashlib.file_digest(f, "sha256").hexdigest()
 
@@ -166,7 +200,28 @@ fi
 chmod 755 "$tmp"
 chmod 644 "$asset"
 
-sudo apt-get install -y --no-remove "./$asset"
+apt_args=()
+if [[ $mode == offline ]]; then
+    apt_args+=(--no-download)
+fi
+sudo apt-get install -y --no-remove "${apt_args[@]}" "./$asset"
+
+if [[ $(dpkg-query -W -f='${Status}' solowolf) != 'install ok installed' ]] ||
+   [[ $(dpkg-query -W -f='${Version}' solowolf) != "$candidate" ]]; then
+    echo "Installation state or version could not be verified." >&2
+    exit 1
+fi
+python3 - <<'PYVERIFY'
+import json
+import subprocess
+
+with open("update-manifest.json") as f:
+    manifest = json.load(f)
+reported = json.loads(subprocess.check_output(["/usr/bin/solowolf", "version", "--json"]))
+fields = ("package_version", "revision", "engine_version", "engine_revision", "target")
+if any(reported.get(k) != manifest[k] for k in fields):
+    raise SystemExit("Installed component metadata mismatch. Review the installed package.")
+PYVERIFY
 
 echo "SoloWolf ready. Run solowolf inspect."
 echo "No mining action requested."

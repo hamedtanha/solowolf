@@ -3,6 +3,7 @@ set -euo pipefail
 umask 077
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+DIST=${1:-}
 LAB=$(mktemp -d)
 trap 'rm -rf "$LAB"' EXIT
 
@@ -79,7 +80,26 @@ set -euo pipefail
 cp "$TEST_FIXTURE/"* .
 SH
 
-chmod +x "$LAB/bin/gh"
+cat > "$LAB/bin/curl" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+out=
+url=
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --output) out=$2; shift ;;
+        https://*) url=$1 ;;
+    esac
+    shift
+done
+case "$out" in
+    update-manifest.json|update-manifest.sig|solowolf-linux-amd64.deb) ;;
+    *) exit 2 ;;
+esac
+test "$url" = "https://github.com/hamedtanha/solowolf/releases/download/v0.1.0-rc1/$out"
+cp "$TEST_FIXTURE/$out" "$out"
+SH
+chmod +x "$LAB/bin/gh" "$LAB/bin/curl"
 export PATH="$LAB/bin:$PATH"
 export SOLOWOLF_VERIFY_ONLY=1
 
@@ -125,3 +145,86 @@ if bash "$LAB/install.sh" v0.1.0-rc1 offline "$LAB/package"; then
 fi
 
 echo "PASS: Offline tampered package rejected"
+
+echo "========== PUBLIC TRANSPORT (MOCK) =========="
+export TEST_FIXTURE="$LAB/original"
+bash "$LAB/install.sh" v0.1.0-rc1 public
+echo "PASS: public download verification"
+export TEST_FIXTURE="$LAB/package"
+if bash "$LAB/install.sh" v0.1.0-rc1 public; then
+    echo "FAIL: Public tampered package accepted"
+    exit 1
+fi
+
+echo "========== SIGNED INVALID SCHEMA =========="
+python3 - "$LAB" <<'PYSCHEMA'
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+lab = Path(sys.argv[1])
+original = lab / "original"
+raw = (original / "update-manifest.json").read_text()
+m = json.loads(raw)
+cases = {
+    "missing": json.dumps({k: v for k, v in m.items() if k != "revision"}),
+    "empty-changes": json.dumps(dict(m, changes=[])),
+    "boolean-schema": json.dumps(dict(m, schema=True)),
+    "unexpected": json.dumps(dict(m, extra=True)),
+    "case-variant": raw.replace('"revision":', '"Revision":', 1),
+    "duplicate": raw.replace('"schema": 1', '"schema": 1, "schema": 1', 1),
+    "duplicate-change": raw.replace('"kind": "fix"', '"kind": "fix", "kind": "feature"', 1),
+    "invalid-summary": json.dumps(dict(m, changes=[{"kind": "fix", "summary": "\ud800"}])),
+    "long-summary": json.dumps(dict(m, changes=[{"kind": "fix", "summary": "é" * 101}])),
+}
+for name, content in cases.items():
+    assert content != raw
+    dest = lab / ("schema-" + name)
+    shutil.copytree(original, dest)
+    manifest = dest / "update-manifest.json"
+    manifest.write_text(content)
+    sig = subprocess.check_output([
+        "openssl", "pkeyutl", "-sign", "-rawin", "-inkey", str(lab / "test-key.pem"),
+        "-in", str(manifest),
+    ])
+    (dest / "update-manifest.sig").write_text(sig.hex() + "\n")
+    result = subprocess.run(["bash", str(lab / "install.sh"), "v0.1.0-rc1", "offline", str(dest)])
+    if result.returncode == 0:
+        raise SystemExit("FAIL: signed invalid schema accepted: " + name)
+    print("PASS: " + name, flush=True)
+PYSCHEMA
+
+# CI-only integration: authenticate and install the actual candidate, not the
+# synthetic verify-only fixture. The disposable test key never leaves LAB.
+if [[ -n $DIST ]]; then
+    echo "========== REAL OFFLINE PACKAGE INSTALL =========="
+    mkdir "$LAB/real"
+    cp "$DIST/solowolf-linux-amd64.deb" "$LAB/real/"
+    TAG=$(python3 - "$DIST" "$LAB/real" <<'PYREAL'
+import json
+import sys
+from pathlib import Path
+
+dist, dest = map(Path, sys.argv[1:])
+manifest = json.loads((dist / "update-manifest.unsigned.json").read_bytes())
+manifest["changes"] = [{"kind": "fix", "summary": "CI acceptance fixture"}]
+(dest / "update-manifest.json").write_text(json.dumps(manifest) + "\n")
+print("v" + manifest["package_version"].replace("~", "-"))
+PYREAL
+    )
+    openssl pkeyutl -sign -rawin -inkey "$LAB/test-key.pem" \
+        -in "$LAB/real/update-manifest.json" -out "$LAB/signature.bin"
+    python3 - "$LAB" <<'PYSIG'
+import sys
+from pathlib import Path
+
+lab = Path(sys.argv[1])
+(lab / "real/update-manifest.sig").write_text((lab / "signature.bin").read_bytes().hex() + "\n")
+PYSIG
+    unset SOLOWOLF_VERIFY_ONLY
+    bash "$LAB/install.sh" "$TAG" offline "$LAB/real"
+    bash "$LAB/install.sh" "$TAG" offline "$LAB/real"
+    echo "PASS: signed offline install and idempotent invocation"
+fi

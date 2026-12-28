@@ -114,6 +114,7 @@ func checkUpdate(args []string, out, errOut io.Writer) int {
 	raw, err := fetchRelease(client, "update-manifest.json", release.MaxManifest)
 	if err != nil {
 		fmt.Fprintln(errOut, err)
+		fmt.Fprintln(errOut, "Update check uses public stable releases; private and prerelease candidates are not listed.")
 		return 1
 	}
 	sig, err := fetchRelease(client, "update-manifest.sig", 130)

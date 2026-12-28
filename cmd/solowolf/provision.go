@@ -74,6 +74,7 @@ func provision(in io.Reader, out, errOut io.Writer) int {
 	})
 	if err != nil {
 		fmt.Fprintln(errOut, "Service creation not verified:", err)
+		fmt.Fprintln(errOut, "Check systemctl --user is-system-running from your regular login. Do not retry until the service state is understood.")
 		return 1
 	}
 	fmt.Fprintln(out, "User service verified and stopped. Run solowolf start when ready.")

@@ -61,7 +61,8 @@ func showStatus(args []string, out, errOut io.Writer, render func(io.Writer, sys
 			unit = candidate.Name
 		}
 		if unit == "" {
-			fmt.Fprintln(errOut, "no matching service, specify a unit.service")
+			fmt.Fprintln(errOut, "No matching miner service. New installation? Run solowolf setup, solowolf plan, then solowolf provision.")
+			fmt.Fprintln(errOut, "Mining stays off until you confirm solowolf start. For an existing service, specify its unit.service.")
 			return 1
 		}
 	}

@@ -47,6 +47,11 @@ doc=$root/usr/share/doc/solowolf
 for name in cpuminer-opt-COPYING cpuminer-opt-LICENSE cpuminer-opt-build.sh cpuminer-build-info.txt; do
     install -m 0644 "$miner_dir/$name" "$doc/$name"
 done
+install -m 0644 LICENSE "$doc/solowolf-LICENSE"
+install -m 0644 THIRD_PARTY_NOTICES.md "$doc/THIRD_PARTY_NOTICES.md"
+for name in btcutil-LICENSE go-LICENSE go-PATENTS; do
+    install -m 0644 "licenses/$name" "$doc/$name"
+done
 printf 'SoloWolf revision: %s\n%s\n' "$revision" "$build_info" > "$doc/build-info.txt"
 installed_size=$(du -sk "$root/usr" | cut -f1)
 cat > "$root/DEBIAN/control" <<EOF

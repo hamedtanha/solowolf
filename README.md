@@ -2,33 +2,64 @@
 
 **Hunt alone. Fear none.**
 
-SoloWolf is a planned Go console for people running Bitcoin solo miners on small Linux servers. From one terminal, an operator should be able to answer three questions.
+SoloWolf is a local Go terminal for operating Bitcoin solo CPU miners on Linux.
+It packages a pinned cpuminer-opt engine and adds host inspection, explicit
+configuration, CPU resource limits, managed user services and evidence-based
+status. It does not increase the probability of finding a block at a given
+hashrate, control private keys, or promise mining income.
 
-- Is the miner receiving fresh work?
-- Which pool, network route and receiving profile is it actually using?
-- What has the pool acknowledged since the last change?
+## Status
 
-**Design stage · 21 December 2026 · First target v0.1.0**
+Private signed release candidates are being tested. Public downloads are not
+yet approved. The first supported target is Ubuntu 24.04 amd64 with systemd.
+The installer needs Bash, OpenSSL and Python 3; no compiler is needed on the
+target. The miner selects a conservative SSE2 or AVX2/AES build.
 
-This repository contains planning documents only. There is no release or installer yet.
+## Install and operate
 
-## Project notes
+Obtain the installer from a trusted checkout. See the [packaging guide](packaging/README.md)
+for authenticated private, public and offline modes. Public mode is available
+only after publication. The signing key stays with the release owner.
 
-- [Roadmap and tracking issues](ROADMAP.md)
-- [Product requirements and acceptance tests](docs/PRD.md)
-- [Architecture and module boundaries](docs/architecture.md)
-- [Package layout, contracts and data model](docs/blueprint.md)
-- [Decisions and proposed milestones](docs/design.md)
-- [GitHub research and regression tests](docs/research.md)
+Run the following as a regular logged-in user (not as root):
+
+```sh
+solowolf inspect
+solowolf setup
+solowolf plan
+solowolf provision
+solowolf start
+solowolf
+```
+
+Setup saves configuration only. Provision asks for confirmation and creates a
+stopped user service. Start requires separate confirmation. The default
+dashboard is read-only; quit with Q without stopping the miner. Use
+`solowolf stop` to stop it, `solowolf configure` to edit settings while stopped,
+and `solowolf autostart status` to inspect login startup policy. Run
+`solowolf benchmark` for a bounded offline benchmark. Use `solowolf version`
+and `solowolf update check` for build metadata and signed public stable release
+checks; the latter does not install updates.
+
+## Known limits
+
+- Bitcoin receiving addresses only (no seed phrases, private keys or custody).
+- Pool connections are direct TCP, without TLS in this preview.
+- Route, profile match and share acceptance may be unknown when evidence is missing.
+- A receiving address is visible in the service unit and process arguments.
+- Package changes require the miner to be stopped explicitly. User settings survive removal.
+- CPU mining is experimental and may consume more resources than any reward justifies.
+- No Telegram integration, multi-host management or advanced routing in this release.
 
 ## Development
 
-- [Go conventions, testing, Git workflow and versioning](CONTRIBUTING.md)
+- [Roadmap](ROADMAP.md)
+- [Product requirements](docs/PRD.md)
+- [Architecture](docs/architecture.md)
+- [Contributing](CONTRIBUTING.md)
+- [Security](SECURITY.md)
 
-## Origins
+## License
 
-SoloCtl 1.6.0 is the stable Python reference. It established a terminal dashboard, SQLite history, named wallet profiles and a private read-only Telegram viewer. SoloWolf will develop independently. The existing installation stays in place.
-
-## Privacy
-
-Use synthetic examples in this repository. Keep real payout addresses, credentials, bot settings, infrastructure inventories, logs and databases outside Git. A receiving profile only needs a public address. Never provide a recovery phrase or private key.
+SoloWolf: [GPL-2.0-only](LICENSE). The bundled miner and other third-party code
+retain their original licenses; see [third-party notices](THIRD_PARTY_NOTICES.md).
