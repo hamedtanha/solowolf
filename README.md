@@ -10,6 +10,14 @@ whether the pool is sending fresh work. You decide when mining starts.
 
 [Install](#install) · [First run](#first-run) · [Commands](#commands) · [Known limits](#known-limits) · [Security](SECURITY.md)
 
+![RC4 dashboard showing fresh work, one accepted share and zero solved blocks](docs/assets/rc4-dashboard.png)
+
+This RC4 session recorded **one accepted share** and zero solved blocks.
+The 100% acceptance rate reflects a single reply. The hashrate is a snapshot
+from this Ubuntu VM. Fresh work can appear before the first pool reply.
+
+*The [QA capture tool](qa/README.md) applies a color theme and hides pool and worker details in these images.*
+
 ## What does SoloWolf add?
 
 | Task | How it works |
@@ -17,27 +25,6 @@ whether the pool is sending fresh work. You decide when mining starts.
 | Choose an engine | The launcher checks CPU features and selects the SSE2 or AVX2/AES build of cpuminer-opt 26.1. |
 | Control CPU use | Preview the thread count and CPU quota before creating a systemd user service. |
 | Check a quiet miner | See job age, hashrate and pool replies separately in the terminal dashboard. |
-
-Example of `solowolf status` while waiting for the first pool reply
-
-```text
-Health: healthy
-Connection: ok (session)
-Work: fresh
-Resolved: unknown | Acceptance: unknown
-Service: running
-Unit: "solowolf-miner.service"
-Pool: pool.example.org:3333
-Share difficulty: 1
-Route: unknown
-Profile match: unknown
-Hashrate: 20.00 MH/s
-Job age: 11s
-Last reply: unknown
-```
-
-In this example, the miner received a job 11 seconds earlier. SoloWolf had no confirmed share
-outcome yet, so it showed acceptance as `unknown`. Your hashrate will vary.
 
 ## Install
 
@@ -76,18 +63,36 @@ ready. Never enter a seed phrase or private key. The address will be visible
 in the service unit and process arguments. RC4 connects to pools over direct
 TCP without TLS.
 
+### Preview your CPU budget
+
+`setup` saves your settings. Use `plan` to check the pool, thread count and CPU
+limit before creating a service.
+
 ```sh
 solowolf inspect
 solowolf setup
 solowolf plan
 ```
 
-Review the pool, thread count and CPU budget. Setup only saves your settings.
-To create a stopped service, run `solowolf provision` and type `create` when
-prompted. When ready, run `solowolf start` and confirm with `start`.
+![Plan showing four threads and a proposed systemd CPU quota of 380%](docs/assets/rc4-plan.png)
 
-Run **`solowolf`** to open the read-only dashboard. **Q closes the dashboard
-and leaves mining running.** To stop mining, run `solowolf stop` and confirm.
+On this four-vCPU machine, a 95% limit gives the miner 3.8 CPUs of time.
+systemd shows 380% because 100% represents one CPU.
+
+### Create and start the service
+
+1. Run `solowolf provision` and type `create` to create a stopped service.
+2. When ready to mine, run `solowolf start` and confirm with `start`.
+
+### Use the dashboard
+
+Run **`solowolf`** to open the read-only dashboard. Press **H** to see
+the shortcuts below or **R** to refresh immediately.
+
+![Dashboard help showing refresh, help, back and quit controls](docs/assets/rc4-help.png)
+
+**Q closes the dashboard and leaves mining running.** To stop mining,
+run `solowolf stop` and confirm with `stop`.
 
 ## Commands
 
