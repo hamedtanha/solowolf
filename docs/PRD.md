@@ -1,6 +1,8 @@
 # SoloWolf product requirements
 
-**Draft 0.1 · 21 December 2026 · Private review**
+> These requirements describe intended behavior. See the [public preview](../README.md) for what ships and [issue #23](https://github.com/hamedtanha/solowolf/issues/23) for test evidence.
+
+**Draft 0.1 · 21 December 2026 · Original requirements draft**
 
 [Overview](../README.md) · [Design decisions](design.md) · [Evidence and regression cases](research.md)
 

@@ -1,5 +1,7 @@
 # SoloWolf design record
 
+> This record preserves the original design discussion. SoloWolf is now public under [GPL-2.0-only](../LICENSE). The [RC4 preview](../README.md) uses Ed25519 signatures.
+
 21 December 2026 · [Overview](../README.md)
 
 ## Decisions
@@ -7,7 +9,7 @@
 | Decision | Rationale |
 | --- | --- |
 | SoloWolf · `solowolf` · “Hunt alone. Fear none.” | Keep one name for the project and command. SoloBit overlaps with a mining pool and SoloPulse with a mining monitor. Two unrelated [game research](https://github.com/GameAISchool2024members/SoloWolf) and [language](https://github.com/TheNickSuper/solowolf) projects use SoloWolf. The naming search was preliminary. |
-| Keep development private | Public release needs a separate decision. No license or release tag has been selected. |
+| Initial private development | At the time of this review, publication, licensing and release tags were undecided. |
 | Start an independent Go implementation | Target a standalone Linux management binary. Keep Python SoloCtl 1.6.0 available for behavioral comparisons. The external miner remains responsible for hashing. |
 | Start at v0.1.0 | Independent versioning; retain SoloCtl as a reference without changing its deployment. Later versions follow demonstrated needs. |
 
@@ -37,6 +39,6 @@ Start a new reporting interval when the process, pool, route, wallet profile or 
 
 Track proxy handshake, upstream connectivity, Stratum session, job freshness and accepted shares separately. A slow worker can receive valid jobs for hours without submitting a share. A new network block does not establish a local solve. Include solved shares in accepted once.
 
-## Open choices
+## Open choices at the time of review
 
 License, minimum supported Debian release, update signing method, pool API support and the final visual palette remain open. Black, gold and emerald are the initial design candidates.

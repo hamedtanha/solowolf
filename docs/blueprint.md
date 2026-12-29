@@ -1,5 +1,7 @@
 # SoloWolf implementation blueprint
 
+> For the current implementation, start with the [CLI](../cmd/solowolf) and [internal packages](../internal). The layout and storage models below are proposals.
+
 Draft 0.1 · 21 December 2026 · [Architecture](architecture.md) · [Requirements](PRD.md)
 
 This proposal connects the six domain decisions to Go packages, typed contracts and durable records. The paths below describe the intended layout. Create each directory with its first tested behavior. No Go code or migration ships with this document.

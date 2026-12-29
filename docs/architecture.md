@@ -1,5 +1,7 @@
 # SoloWolf architecture
 
+> RC4 runs cpuminer-opt as a systemd user service. The CLI reads service state and journal events locally. Pool traffic uses direct TCP without TLS. The proxy, history and remote delivery sections below describe design targets. See [current limits](../README.md#known-limits).
+
 **Draft 0.1 · 21 December 2026 · Design review**
 
 [Overview](../README.md) · [Requirements](PRD.md) · [Decisions](design.md) · [Research](research.md)
@@ -99,4 +101,4 @@ For upgrades, verify artifacts before stopping managed components. Quiesce write
 
 Replay a synthetic journal into a temporary database and render one plain-text status view. Use a fake clock and no external connections. Include an active process, a working proxy, an unreachable pool, recovery, a profile change and the counting fixture. Repeat the import after simulated interruption. Assert stable totals, correct route, separate intervals and a stale snapshot warning. This exercises the boundaries before introducing privileged changes or network delivery.
 
-Open decisions include the retention window, signing mechanism, address format matrix, supported Debian version and resource budget. Revisit module balance after this first slice and before beta.
+RC4 uses Ed25519 signing. Open decisions include the retention window, address format matrix, supported Debian version and resource budget. Revisit module balance after this first slice and before beta.

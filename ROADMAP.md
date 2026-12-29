@@ -2,13 +2,19 @@
 
 [Requirements](docs/PRD.md) · [Architecture](docs/architecture.md) · [Development guide](CONTRIBUTING.md) · [Live progress](https://github.com/hamedtanha/solowolf/milestones)
 
-Only v0.1.0 is the active target; later stages are provisional. Linked GitHub milestones may retain their legacy names until renamed. The milestones describe completion criteria. GitHub Issues track status. Numbers identify work, not execution order. Dates remain open until the first offline replay gives us a basis for estimating effort.
+## Current preview
 
-## First working slice
+[RC4](https://github.com/hamedtanha/solowolf/releases/tag/v0.1.0-rc4) is available for Ubuntu 24.04 amd64.
+The signed package supports guided setup, a CPU budget, user service controls
+and a read-only dashboard. [Installation and limits](README.md#install)
 
-Start with [SW-09](https://github.com/hamedtanha/solowolf/issues/9). Replay the [synthetic observations](docs/blueprint.md#4-worked-replay) twice against a temporary store. Verify four resolved replies, two accepted, one rejected, one stale and one solve. Preserve original attribution for a delayed reply.
+RC4 testing covered an upgrade with networking isolated, retained settings,
+non-executable miner stacks and a live AVX2 run. Remaining work includes
+interrupted cross-version upgrade recovery and testing on physical SSE2-only
+hardware. Follow [issue #23](https://github.com/hamedtanha/solowolf/issues/23)
+for the acceptance checklist.
 
-Next, combine SW-06 and SW-08 with SW-03 to show one plain-text view. Advance the clock across the freshness threshold. Historical counts must stay intact. Keep this first test offline, unprivileged and independent of real services. Finish platform inspection and route tests before closing alpha.
+The milestones below describe targets. Only v0.1.0 is active. Later stages are provisional.
 
 ## [v0.1.0](https://github.com/hamedtanha/solowolf/milestone/1)
 
