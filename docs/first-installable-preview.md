@@ -1,5 +1,7 @@
 # First installable preview
 
+> Historical review from before publication. For current instructions use the [RC4 installation guide](../README.md#install).
+
 [Track progress in issue #23](https://github.com/hamedtanha/solowolf/issues/23). Update the issue checklist as evidence arrives. This document records the 2026-12-22 offline review and proposed priorities.
 
 ## Baseline and limits
