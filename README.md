@@ -18,26 +18,30 @@ whether the pool is sending fresh work. You decide when mining starts.
 | Control CPU use | Preview the thread count and CPU quota before creating a systemd user service. |
 | Check a quiet miner | See job age, hashrate and pool replies separately in the terminal dashboard. |
 
-Example of `solowolf status` while waiting for the first pool reply
+![RC4 dashboard showing fresh work, one accepted share and zero solved blocks](docs/assets/rc4-dashboard.png)
 
-```text
-Health: healthy
-Connection: ok (session)
-Work: fresh
-Resolved: unknown | Acceptance: unknown
-Service: running
-Unit: "solowolf-miner.service"
-Pool: pool.example.org:3333
-Share difficulty: 1
-Route: unknown
-Profile match: unknown
-Hashrate: 20.00 MH/s
-Job age: 11s
-Last reply: unknown
-```
+This Ubuntu QA session recorded **one accepted share** and zero solved blocks.
+The 100% acceptance figure covers that single reply. The displayed 25.96 MH/s
+is a snapshot from this machine. Before any confirmed reply, acceptance can
+show `unknown` even while work is fresh.
 
-In this example, the miner received a job 11 seconds earlier. SoloWolf had no confirmed share
-outcome yet, so it showed acceptance as `unknown`. Your hashrate will vary.
+<details>
+<summary>Preview the CPU budget and dashboard shortcuts</summary>
+
+On this four-vCPU host, a 95% limit gives the miner 3.8 CPUs of time.
+systemd expresses that budget as 380% because 100% represents one CPU.
+
+![Plan showing four threads and a proposed systemd CPU quota of 380%](docs/assets/rc4-plan.png)
+
+Press **H** for help, **R** to refresh or **Q** to leave the dashboard.
+Quitting the dashboard leaves the service running.
+
+![Dashboard help showing refresh, help, back and quit controls](docs/assets/rc4-help.png)
+
+</details>
+
+The [QA capture tool](qa/README.md) rendered these RC4 terminal frames with
+a custom color theme and hid pool and worker details.
 
 ## Install
 
